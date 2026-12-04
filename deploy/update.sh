@@ -4,7 +4,10 @@
 set -euo pipefail
 
 APP_DIR="${APP_DIR:-/opt/nasluh/app}"
-BRANCH="${BRANCH:-claude/epic-mccarthy-sl30hz}"
+# Ветку берём ту же, что слушает вебхук (DEPLOY_WEBHOOK_BRANCH из
+# deploy-webhook.env): иначе смена ветки в одном месте молча
+# разворачивала бы старую.
+BRANCH="${BRANCH:-${DEPLOY_WEBHOOK_BRANCH:-claude/epic-mccarthy-sl30hz}}"
 
 # Папка принадлежит пользователю nasluh, а команда идёт от root:
 # без этой строки git откажется с "detected dubious ownership".
