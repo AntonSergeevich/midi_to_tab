@@ -4455,6 +4455,48 @@ def api_studio_extra_delete(job_id: str, name: str, request: Request):
     return {"ok": True}
 
 
+@app.delete("/api/studio/{job_id}/part/{name}")
+def api_studio_part_delete(job_id: str, name: str, request: Request):
+    """Удалить одну дорожку разделения (владелец, 04.12: «дорожки удалить
+    нельзя»). Вместе с ней -- её WAV и MIDI. Последняя дорожка ушла --
+    уходит и само разделение, пустого набора в списке не остаётся."""
+    user = current_user(request)
+    job = storage.job(job_id)
+    if (not job or job.user_id != user.id or (job.settings or {}).get("kind") != "studio"
+            or (job.settings or {}).get("mode") != "stems"):
+        raise HTTPException(404, "Дорожка не найдена")
+    if job.status in ("queued", "running"):
+        raise HTTPException(409, "Разделение ещё идёт")
+    if (job_id, name) in studio_runner.transcribing:
+        raise HTTPException(409, "Дорожка сейчас переводится в ноты — удалите через минуту-две")
+    with studio_runner._analysis_lock:
+        result = dict(storage.job(job_id).result or {})
+        files = result.get("files") or []
+        if not any(f["name"] == name for f in files):
+            raise HTTPException(404, "Дорожка не найдена")
+        midi_name = f"{Path(name).stem}.mid"
+        wav = (result.get("wav") or {}).get(name)
+        result["files"] = [f for f in files if f["name"] != name]
+        result["midi"] = [m for m in result.get("midi") or [] if m["name"] != midi_name]
+        for key in ("labels", "wav", "karaoke"):
+            if isinstance(result.get(key), dict):
+                result[key] = {k: v for k, v in result[key].items() if k != name}
+        left = bool(result["files"])
+        if left:
+            storage.update_job(job_id, result=result)
+    if not left:
+        for gone in storage.delete_job(job_id):
+            shutil.rmtree(studio_runner.folder(gone), ignore_errors=True)
+        return {"ok": True, "jobGone": True}
+    folder = studio_runner.folder(job_id)
+    for file in {name, midi_name, wav or name}:
+        path = os.path.join(folder, file)
+        # только внутри папки работы: имя приходит из адреса
+        if os.path.dirname(os.path.abspath(path)) == os.path.abspath(folder) and os.path.isfile(path):
+            os.remove(path)
+    return {"ok": True, "jobGone": False}
+
+
 @app.delete("/api/studio/{job_id}")
 def api_studio_delete(job_id: str, request: Request):
     user = current_user(request)
@@ -4463,8 +4505,11 @@ def api_studio_delete(job_id: str, request: Request):
         raise HTTPException(404, "Задача не найдена")
     if job.status in ("queued", "running"):
         raise HTTPException(409, "Задача ещё выполняется")
-    shutil.rmtree(studio_runner.folder(job_id), ignore_errors=True)
-    storage.delete_job(job_id)
+    if any(c.status in ("queued", "running") for c in storage.child_jobs(job_id)):
+        raise HTTPException(409, "У трека ещё идёт разделение — дождитесь его или остановите")
+    # delete_job уносит и порождённые работы (дорожки, минус) -- их папки тоже
+    for gone in storage.delete_job(job_id):
+        shutil.rmtree(studio_runner.folder(gone), ignore_errors=True)
     return {"ok": True}
 
 

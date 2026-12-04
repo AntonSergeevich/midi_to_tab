@@ -2165,5 +2165,17 @@
  "Меньше": "Fewer",
  "Больше": "More",
  "Поставили на паузу при заблокированном экране — экран блокировки честно показывает паузу и кнопки «предыдущая / следующая», а «играть» продолжает трек с того же места.": "Pause on a locked screen and the lock screen honestly shows a pause with “previous / next” buttons, and “play” resumes the track from the same spot.",
- "Пока песня готовится, обложка переливается и по ней бежит эквалайзер. Готово — обложка вспыхивает и переворачивается, телефон отвечает щелчком, снизу — «Готово!» и ▶: слушать — по нажатию.": "While the song is being made, its cover shimmers with a running equalizer. When it's ready, the cover flashes and flips, your phone taps back, and “Ready!” slides up with a ▶ — the song plays when you tap it."
+ "Пока песня готовится, обложка переливается и по ней бежит эквалайзер. Готово — обложка вспыхивает и переворачивается, телефон отвечает щелчком, снизу — «Готово!» и ▶: слушать — по нажатию.": "While the song is being made, its cover shimmers with a running equalizer. When it's ready, the cover flashes and flips, your phone taps back, and “Ready!” slides up with a ▶ — the song plays when you tap it.",
+ "Версия «": "Version “",
+ "» — нажмите другую версию выше, чтобы увидеть её дорожки": "” — tap another version above to see its tracks",
+ "Удалить дорожку": "Delete track",
+ "Удалить эту дорожку вместе с её MIDI?": "Delete this track along with its MIDI?",
+ "Удалить все дорожки этого разделения?": "Delete all tracks of this split?",
+ "Дорожки удалены": "Tracks deleted",
+ "Разделение ещё идёт": "The split is still running",
+ "Дорожка сейчас переводится в ноты — удалите через минуту-две": "This track is being converted to notes — delete it in a minute or two",
+ "У трека ещё идёт разделение — дождитесь его или остановите": "A split of this track is still running — wait for it or stop it",
+ "Удалить все дорожки": "Delete all tracks",
+ "Удалить минус и голос": "Delete backing track and vocals",
+ "Убрать": "Remove"
 }

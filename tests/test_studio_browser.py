@@ -128,3 +128,78 @@ def test_restyle_on_suno_hides_the_ace_step_strength_sliders(live_studio_suno_on
             assert errors == []
         finally:
             browser.close()
+
+
+def test_tracks_follow_the_picked_version_and_can_be_deleted(live_studio_suno_only):
+    """04.12, владелец: «можно запутаться, к какому треку относятся дорожки» и
+    «дорожки удалить нельзя». Под песней -- дорожки только выбранной версии;
+    нажали другую версию -- её дорожки. Дорожка удаляется через ⋯, все разом --
+    кнопкой под ними."""
+    app_module, user, port = live_studio_suno_only
+    base_url = f"http://127.0.0.1:{port}"
+    st, runner = app_module.storage, app_module.studio_runner
+
+    def put(job_id, names):
+        folder = runner.folder(job_id)
+        os.makedirs(folder, exist_ok=True)
+        for name in names:
+            with open(os.path.join(folder, name), "wb") as f:
+                f.write(b"x")
+
+    song = st.create_job(user.id, "Песня", {"kind": "studio", "mode": "create"})
+    put(song.id, ["create_1.mp3", "create_2.mp3"])
+    st.update_job(song.id, status="done", result={"files": [
+        {"name": "create_1.mp3", "label": "Вариант 1", "seconds": 60},
+        {"name": "create_2.mp3", "label": "Я такая", "seconds": 60}]})
+    split = {}
+    for source, parts in (("create_1.mp3", ["Вокал А", "Бас А"]), ("create_2.mp3", ["Вокал Б", "Бас Б"])):
+        job = st.create_job(user.id, "Песня", {"kind": "studio", "mode": "stems", "from": song.id,
+                                                "parent": song.id, "sourceFile": source, "title": "Разделение на партии"})
+        names = [f"p{i}.mp3" for i in range(len(parts))]
+        put(job.id, names)
+        st.update_job(job.id, status="done", result={"files": [
+            {"name": n, "label": label} for n, label in zip(names, parts)]})
+        split[source] = job.id
+
+    with sync_playwright() as pw:
+        executable = _chromium_executable(pw)
+        try:
+            browser = pw.chromium.launch(executable_path=executable, args=["--no-sandbox"])
+        except Exception as error:
+            pytest.skip(f"браузер playwright не поднялся: {error}")
+        try:
+            context = browser.new_context(viewport={"width": 1300, "height": 900})
+            context.add_cookies([{"name": "uid", "value": app_module.signer.dumps(user.id), "url": base_url}])
+            page = context.new_page()
+            errors = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.on("dialog", lambda d: d.accept())
+            page.goto(f"{base_url}/studio", wait_until="networkidle")
+            page.locator(f'[data-open="{song.id}"]').first.click()
+            parts = page.locator("#detailView .st-parts")
+            parts.wait_for()
+            text = parts.inner_text()
+            assert "Вокал А" in text and "Вокал Б" not in text, text
+
+            # нажали вторую версию -- под ней её дорожки
+            page.locator(f'#detailView .st-version:has([data-menu="{song.id}"][data-file="create_2.mp3"]) .muted').first.click()
+            page.wait_for_function("document.querySelector('#detailView .st-parts').innerText.includes('Вокал Б')")
+            text = parts.inner_text()
+            assert "Вокал А" not in text and "Я такая" in text, text
+
+            # одна дорожка -- через ⋯
+            page.locator(f'#detailView .st-parts [data-menu="{split["create_2.mp3"]}"][data-file="p1.mp3"]').click()
+            page.locator('#menu [data-act="delpart"]').click()
+            page.wait_for_function("!document.querySelector('#detailView .st-parts').innerText.includes('Бас Б')")
+            assert [f["name"] for f in st.job(split["create_2.mp3"]).result["files"]] == ["p0.mp3"]
+
+            # все разом -- кнопкой под дорожками; вместо них -- «Разделить»
+            page.locator(f'#detailView [data-act="delparts"][data-job="{split["create_2.mp3"]}"]').click()
+            page.wait_for_function("!document.querySelector('#detailView .st-parts').innerText.includes('Вокал Б')")
+            assert st.job(split["create_2.mp3"]) is None
+            assert page.locator('#detailView .st-parts [data-act="split"]').count() == 1
+            # дорожки первой версии на месте
+            assert st.job(split["create_1.mp3"]) is not None
+            assert errors == []
+        finally:
+            browser.close()

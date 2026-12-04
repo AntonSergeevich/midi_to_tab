@@ -4183,3 +4183,56 @@ def test_runpod_address_can_go_through_a_proxy(monkeypatch):
         monkeypatch.delenv("NASLUX_RUNPOD_API")
         monkeypatch.delenv("NASLUX_RUNPOD_REST")
         importlib.reload(studio_module)
+
+
+def test_stem_parts_delete_one_by_one_and_all_at_once(studio_app):
+    """Дорожки разделения удаляются по одной (вместе с их MIDI и WAV) и все
+    разом (владелец, 04.12). Последняя удалённая уносит и само разделение;
+    удаление трека убирает папки его разделений; чужим -- 404."""
+    import os
+    app_module, client, user, submitted = studio_app
+    st, runner = app_module.storage, app_module.studio_runner
+    song = st.create_job(user.id, "Песня", {"kind": "studio", "mode": "create"})
+    st.update_job(song.id, status="done", result={"files": [{"name": "create_1.mp3", "label": "Вариант 1"}]})
+
+    def split():
+        job = st.create_job(user.id, "Песня", {"kind": "studio", "mode": "stems", "from": song.id,
+                                                "parent": song.id, "sourceFile": "create_1.mp3"})
+        folder = runner.folder(job.id)
+        os.makedirs(folder, exist_ok=True)
+        for name in ("vocals.mp3", "bass.mp3", "bass.wav", "bass.mid"):
+            with open(os.path.join(folder, name), "wb") as f:
+                f.write(b"x")
+        st.update_job(job.id, status="done", result={
+            "files": [{"name": "vocals.mp3", "label": "Вокал"}, {"name": "bass.mp3", "label": "Бас"}],
+            "midi": [{"name": "bass.mid", "label": "Бас"}], "wav": {"bass.mp3": "bass.wav"},
+            "labels": {"bass.mp3": "Мой бас"}})
+        return job.id, folder
+
+    stems, folder = split()
+    from fastapi.testclient import TestClient
+    stranger = TestClient(app_module.app)
+    stranger.cookies.set("uid", app_module.signer.dumps(st.ensure_user(None).id))
+    assert stranger.delete(f"/api/studio/{stems}/part/bass.mp3").status_code == 404
+    assert client.delete(f"/api/studio/{stems}/part/nope.mp3").status_code == 404
+    assert client.delete(f"/api/studio/{song.id}/part/create_1.mp3").status_code == 404   # версию песни -- нет
+
+    assert client.delete(f"/api/studio/{stems}/part/bass.mp3").json() == {"ok": True, "jobGone": False}
+    assert sorted(os.listdir(folder)) == ["vocals.mp3"]
+    result = st.job(stems).result
+    assert [f["name"] for f in result["files"]] == ["vocals.mp3"]
+    assert result["midi"] == [] and result["wav"] == {} and result["labels"] == {}
+
+    assert client.delete(f"/api/studio/{stems}/part/vocals.mp3").json() == {"ok": True, "jobGone": True}
+    assert st.job(stems) is None and not os.path.exists(folder)
+
+    stems, folder = split()                                     # «Удалить все дорожки»
+    assert client.delete(f"/api/studio/{stems}").json() == {"ok": True}
+    assert st.job(stems) is None and not os.path.exists(folder)
+
+    stems, folder = split()                                     # трек целиком -- и папки разделений
+    st.update_job(stems, status="running")
+    assert client.delete(f"/api/studio/{song.id}").status_code == 409
+    st.update_job(stems, status="done")
+    assert client.delete(f"/api/studio/{song.id}").json() == {"ok": True}
+    assert st.job(stems) is None and not os.path.exists(folder)

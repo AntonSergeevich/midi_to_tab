@@ -2211,6 +2211,11 @@ html, body { overflow-x: hidden; }
 .st-parts-set + .st-parts-set { margin-top: 10px; }
 .st-parts-zip { display: inline-flex; align-items: center; gap: 6px; margin: 8px 0 2px; }
 .st-parts-zip svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; }
+.st-parts-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; }
+.st-parts-del { display: inline-flex; align-items: center; gap: 6px; margin: 8px 0 2px; color: var(--muted, #8a8f98); }
+.st-parts-del:hover { color: #e5534b; }
+.st-parts-del svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; }
+.st-parts-of { margin: 2px 0 6px; font-size: 13px; }
 .st-parts .st-info-read { margin-top: 6px; }
 
 /* Появление окон и меню -- мягко (владелец, 31.10: «появляются резко,

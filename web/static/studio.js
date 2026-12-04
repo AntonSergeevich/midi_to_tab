@@ -1060,6 +1060,8 @@ document.addEventListener('click', async (e) => {
     infoFile = menu.dataset.file;
     const aside = document.querySelector('#detailView .st-info');
     if (aside) aside.outerHTML = trackInfo(j);
+    const parts = document.querySelector('#detailView .st-parts');
+    if (parts) parts.outerHTML = partsPanel(j, info.jobs.filter((x) => x.from === j.id && x.mode === 'stems'));
     markInfoVersion();
   }
 });
@@ -1087,21 +1089,24 @@ function sheetBlock(j) {
 const partsTab = {};
 function partsPanel(j, kids) {
   if (j.mode === 'stems' || j.mode === 'voice' || j.status !== 'done' || !(j.files || []).length) return '';
-  const of = { stems: kids.filter((c) => c.parts !== 'minus'), minus: kids.filter((c) => c.parts === 'minus') };
-  const tab = partsTab[j.id] || (!of.stems.length && of.minus.length ? 'minus' : 'stems');
   const file = (j.files.find((f) => f.name === infoFile) || j.files[0]);
-  const versions = new Set(kids.map((c) => c.sourceFile)).size > 1;
-  const label = (c) => {
-    const src = (j.files.find((f) => f.name === c.sourceFile) || {}).label;
-    return versions && src ? ` · ${src}` : '';
-  };
+  // Дорожки -- только той версии, что выбрана выше (владелец, 04.12: «можно
+  // запутаться, к какому треку относятся дорожки»). Нажали другую версию --
+  // панель показывает её дорожки или кнопку «Разделить».
+  const several = j.files.length > 1;
+  const mine = several ? kids.filter((c) => !c.sourceFile || c.sourceFile === file.name) : kids;
+  const of = { stems: mine.filter((c) => c.parts !== 'minus'), minus: mine.filter((c) => c.parts === 'minus') };
+  const tab = partsTab[j.id] || (!of.stems.length && of.minus.length ? 'minus' : 'stems');
+  const remove = (c) => `<button type="button" class="st-linkbtn st-parts-del" data-act="delparts" data-job="${c.id}">${ICON.trash}
+      ${c.status === 'done' ? (tab === 'minus' ? 'Удалить минус и голос' : 'Удалить все дорожки') : 'Убрать'}</button>`;
   const body = of[tab].map((c) => `<div class="st-parts-set">
-      ${of[tab].length > 1 || versions ? `<div class="st-label">${esc(c.title)}${esc(label(c))}</div>` : ''}
+      ${of[tab].length > 1 ? `<div class="st-label">${esc(c.title)}</div>` : ''}
       ${c.status === 'done' ? c.files.map((f) => stemRow(c, f, `${j.name}: ${f.label}`)).join('')
-        + `<a class="st-linkbtn st-parts-zip" href="/api/studio/${c.id}/parts.zip" download>${ICON.download}
-          ${tab === 'minus' ? 'Минус и голос одним архивом' : 'Все дорожки одним архивом'}</a>`
+        + `<div class="st-parts-actions"><a class="st-linkbtn st-parts-zip" href="/api/studio/${c.id}/parts.zip" download>${ICON.download}
+          ${tab === 'minus' ? 'Минус и голос одним архивом' : 'Все дорожки одним архивом'}</a>${remove(c)}</div>`
         + (tab === 'stems' ? midiList(c) : '')
-    : `<div class="st-version"><div class="st-row-main">${statusLine(c)}</div></div>`}</div>`).join('');
+    : `<div class="st-version"><div class="st-row-main">${statusLine(c)}</div>${c.status === 'error' ? remove(c) : ''}</div>`}</div>`).join('');
+  const which = several ? `<p class="muted st-parts-of">Версия «${esc(file.label || file.name)}» — нажмите другую версию выше, чтобы увидеть её дорожки</p>` : '';
   const service = info.services[file.hit ? (tab === 'minus' ? 'hitminus' : 'stems12') : 'stems'] || info.services.stems;
   const price = info.unlimited ? '' : ` · ${service.pack} ${plural(service.pack, 'кредит', 'кредита', 'кредитов')}`;
   const start = `<button type="button" class="st-info-read" data-act="${tab === 'minus' ? 'minus' : 'split'}"
@@ -1112,8 +1117,7 @@ function partsPanel(j, kids) {
       <button type="button" role="tab" data-partstab="stems" data-job="${j.id}" aria-selected="${tab === 'stems'}">Дорожки</button>
       <button type="button" role="tab" data-partstab="minus" data-job="${j.id}" aria-selected="${tab === 'minus'}">Минус и голос</button>
     </div>
-    ${body || start}
-    ${body && !of[tab].some((c) => c.sourceFile === file.name) ? start : ''}
+    ${which}${body || start}
   </div>`;
 }
 document.addEventListener('click', (e) => {
@@ -2143,7 +2147,8 @@ function openMenu(button) {
       + (button.dataset.extend ? item('extend', ICON.again, 'Продлить песню') : '')
       + (button.dataset.stem ? '' : item('reference', ICON.tabs, 'Сверить аккорды с эталоном'))
       + '<hr>' + (button.dataset.stem ? '' : item('cover', ICON.again, 'Кавер на эту версию'))
-      + item('again', ICON.again, 'Повторить с этими настройками');
+      + item('again', ICON.again, 'Повторить с этими настройками')
+      + (button.dataset.stem ? item('delpart', ICON.trash, 'Удалить дорожку', 'class="danger"') : '');
   placeMenu(menu, button);
 }
 function placeMenu(menu, button) {
@@ -2661,6 +2666,20 @@ async function act(what, jobId, fileName) {
       const data = await response.json().catch(() => ({}));
       toast(data.detail || 'Не удалось удалить');
     }
+    load();
+    return;
+  }
+  if (what === 'delpart' || what === 'delparts') {
+    window.haptic('warn');
+    const one = what === 'delpart';
+    if (!confirm(one ? 'Удалить эту дорожку вместе с её MIDI?\n\nОтменить это нельзя.'
+      : 'Удалить все дорожки этого разделения?\n\nОтменить это нельзя.')) return;
+    const r = await fetch(one ? `/api/studio/${jobId}/part/${encodeURIComponent(fileName)}` : `/api/studio/${jobId}`,
+      { method: 'DELETE' }).catch(() => null);
+    const data = r ? await r.json().catch(() => ({})) : {};
+    if (!r || !r.ok) { toast(data.detail || 'Не удалось удалить'); return; }
+    toast(one && !data.jobGone ? 'Дорожка удалена' : 'Дорожки удалены');
+    if (openJob === jobId && (!one || data.jobGone)) closeDetail();
     load();
     return;
   }
