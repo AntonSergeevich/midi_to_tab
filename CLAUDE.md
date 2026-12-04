@@ -1,7 +1,8 @@
 # NASLUX
 
 Audio-to-chords/tab recognition service (naslux.ru) with paid subscriptions
-(GetPlatinum v2 payment integration). Production server: root@62.113.97.65,
+(GetPlatinum v2 payment integration). Production server: root@185.207.0.129 (moved from 62.113.97.65
+after the old Beget server was compromised, late 2026),
 code at `/opt/nasluh/app`, service `nasluh.service`. Deploy details, daily
 ops commands and architecture decisions: `deploy/README.md`.
 
