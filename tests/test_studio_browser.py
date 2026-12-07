@@ -264,7 +264,7 @@ def test_confirm_shows_the_same_price_as_the_button_for_a_hit_song(live_studio_s
 
 def test_own_voice_button_in_create_and_voice_page_asks_consent(live_studio_suno_only, monkeypatch):
     """07.12: свой голос открыт клиентам. В «Создать» -- «＋ Мой голос» (ведёт
-    на /voice), готов -- «🎙 Мой голос»; в других режимах его нет. Страница
+    на /voice), готов -- «🎙 Мой голос»; в «Переделать» тоже, в остальных режимах его нет. Страница
     /voice показывает цену и не шлёт запись без согласия."""
     app_module, user, port = live_studio_suno_only
     base_url = f"http://127.0.0.1:{port}"
@@ -298,8 +298,8 @@ def test_own_voice_button_in_create_and_voice_page_asks_consent(live_studio_suno
             assert mine.count() == 1
             mine.click()
             assert "selected" in mine.get_attribute("class")
-            page.locator('[data-mode="restyle"]').click()
-            assert page.locator('#voices [data-voice="own"]').count() == 0
+            page.locator('[data-mode="restyle"]').click()          # и в «Переделать» (07.12)
+            assert page.locator('#voices [data-voice="own"]').count() == 1
             assert errors == []
         finally:
             browser.close()

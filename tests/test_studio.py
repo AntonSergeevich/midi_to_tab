@@ -4303,7 +4303,20 @@ def test_own_voice_for_customers_consent_pay_on_ready_studio_and_full_delete(stu
 
     # Студия: «🎙 Мой голос» -- песня с нуля этим голосом, по цене обычной песни
     assert client.get("/api/studio").json()["ownVoice"] == {"open": True, "ready": True}
-    assert client.post("/api/studio", data={"mode": "restyle", "voice": "own"}).status_code == 400
+    assert client.post("/api/studio", data={"mode": "stems", "voice": "own"}).status_code == 400
+    # «Переделать» своим голосом (07.12) -- только свою запись
+    up = client.post("/api/studio/upload", data={"rights": "own"},
+                     files={"file": ("Моя.mp3", b"ID3fake-audio", "audio/mpeg")}).json()["jobId"]
+    assert client.post("/api/studio", data={"mode": "restyle", "voice": "own", "prompt": "рок",
+                                            "rights": "cover", "again": up}).status_code == 400
+    redo = client.post("/api/studio", data={"mode": "restyle", "voice": "own", "prompt": "рок",
+                                            "rights": "own", "again": up})
+    assert redo.status_code == 200, redo.text
+    assert submitted[-1][1]["persona_id"] == "v-7"
+    assert st.job(redo.json()["jobId"]).settings["engine"] == "suno"
+    params = studio.with_persona({"task": "cover", "vocal_gender": "m"}, submitted[-1][1])
+    assert params["persona_id"] == "v-7" and "vocal_gender" not in params
+    base -= studio.credit_cost(st.job(redo.json()["jobId"]).settings.get("cost_key") or "restyle")
     started = client.post("/api/studio", data={"mode": "create", "voice": "own", "prompt": "рэп",
                                                "lyrics": "[Verse]\nЧитаю сам"})
     assert started.status_code == 200, started.text

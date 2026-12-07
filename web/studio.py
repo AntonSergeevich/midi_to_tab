@@ -1066,6 +1066,16 @@ def suno_engine(mode: str, rights: str, voice: str, reference: bool) -> bool:
         and not reference and not voice.startswith("my:")
 
 
+def with_persona(params: dict, task_input: dict) -> dict:
+    """«🎙 Мой голос» (web/voice.py): песню поёт голос человека -- и в новой
+    песне (generate), и в переделке своей записи (cover)."""
+    if task_input.get("persona_id"):
+        from . import voice
+        params.update(persona_id=task_input["persona_id"], persona_model=voice.PERSONA_MODEL)
+        params.pop("vocal_gender", None)
+    return params
+
+
 def mp3_link(url: str) -> str:
     """Подписанная ссылка «…/mureka/<id>?e=..&s=..» -> «…/mureka/<id>/<e>/<s>/source.mp3»:
     GenAPI берёт формат файла из окончания ссылки."""
@@ -2438,8 +2448,9 @@ class StudioRunner:
             prepared = mureka_source(source, folder)          # mp3 до 350 с -- его и заберёт GenAPI
             upload = mp3_link(task_input.get("mureka_url", ""))
             if mode == "restyle":
-                return genapi.suno_params("cover", **common, upload_url=upload,
-                                          audio_weight=task_input.get("audio_influence"))
+                return with_persona(genapi.suno_params("cover", **common, upload_url=upload,
+                                                       audio_weight=task_input.get("audio_influence")),
+                                    task_input)
             # продолжить с конца записи (или с выбранной секунды): GenAPI
             # просит «больше 0 и меньше длительности»
             length = audio_length(prepared)
@@ -2455,12 +2466,7 @@ class StudioRunner:
                     "audio_id": task_input["audio_id"], "task_id": task_input["task_id"],
                     **({"separation_type": "separate_vocal" if task_input.get("parts") == "minus" else "split_stem"}
                        if mode == "stems" else {})}
-        params = genapi.suno_params("generate", **common)
-        if task_input.get("persona_id"):
-            from . import voice
-            params.update(persona_id=task_input["persona_id"], persona_model=voice.PERSONA_MODEL)
-            params.pop("vocal_gender", None)
-        return params
+        return with_persona(genapi.suno_params("generate", **common), task_input)
 
     def _hit_collect(self, job, mode: str, state: dict, folder: str, task_input: dict, remote: dict) -> dict:
         """Ответ GenAPI -> файлы и результат задачи."""

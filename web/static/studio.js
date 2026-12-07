@@ -178,7 +178,7 @@ function showMode() {
   document.querySelectorAll('#modes button').forEach((b) =>
     b.classList.toggle('on', b.dataset.mode === mode));
   $('modeHint').textContent = MODE[mode].hint;
-  if (info && info.voices) renderVoices();          // «🎙 Мой голос» -- только в «Создать»
+  if (info && info.voices) renderVoices();          // «🎙 Мой голос» -- в «Создать» и «Переделать»
   // Проба YuE2 -- у владельца (безлимит), в «С нуля» и «Переделать». Пока
   // Mureka без денег, YuE2 -- движок для всех (yue2Public), без галочки
   // Проба новой нейросети (GenAPI) -- у владельца; включена -- главнее YuE2
@@ -524,7 +524,7 @@ function playButton(f, title) {
 
 function renderVoices() {
   const own = info.ownVoice || {};
-  if (voice === 'own' && (mode !== 'create' || !own.ready)) voice = '';
+  if (voice === 'own' && (!['create', 'restyle'].includes(mode) || !own.ready)) voice = '';
   const learning = info.jobs.filter((j) => j.mode === 'voice' && ['queued', 'running'].includes(j.status));
   $('voices').innerHTML = Object.entries(info.voices || {}).map(([key, title]) =>
     `<button type="button" class="preset${key === voice ? ' selected' : ''}" data-voice="${key}">${esc(title)}</button>`).join('')
@@ -534,8 +534,8 @@ function renderVoices() {
     + learning.map((j) => `<button type="button" class="preset mine" disabled>🎙 ${esc(j.name)} · учим…</button>`).join('')
     + (info.voiceCloneOpen && info.restyleEngine === 'mureka' ? '<button type="button" class="preset add" data-voice="add">＋ Мой голос</button>' : '')
     // Свой голос через Suno (страница /voice): готов -- выбрать, нет -- создать.
-    // Поёт только песни с нуля -- в остальных режимах не показываем.
-    + (mode !== 'create' || !own.open ? '' : own.ready
+    // Поёт новые песни и переделки своих записей -- в остальных режимах не показываем.
+    + (!['create', 'restyle'].includes(mode) || !own.open ? '' : own.ready
       ? `<button type="button" class="preset mine${voice === 'own' ? ' selected' : ''}" data-voice="own">🎙 Мой голос</button>`
       : '<a class="preset add" href="/voice">＋ Мой голос</a>');
 }

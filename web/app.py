@@ -2193,11 +2193,14 @@ async def api_studio_start(
         raise HTTPException(503, why)
     if mode not in studio.SERVICES:
         raise HTTPException(400, "Неизвестная услуга")
-    # «🎙 Мой голос» в Студии -- свой голос Suno (web/voice.py): только песня
-    # с нуля, только когда голос готов
+    # «🎙 Мой голос» в Студии -- свой голос Suno (web/voice.py): песня с нуля
+    # или переделка своей записи, только когда голос готов
     if voice == "own":
-        if mode != "create":
-            raise HTTPException(400, "Своим голосом нейросеть поёт песни с нуля — выберите «Создать»")
+        if mode not in ("create", "restyle"):
+            raise HTTPException(400, "Своим голосом нейросеть поёт в «Создать» и «Переделать»")
+        if mode == "restyle" and rights != "own":
+            raise HTTPException(400, "Своим голосом переделываются только свои записи — "
+                                     "отметьте, что запись ваша, или выберите другой голос")
         if not own_voice.voice_id(user.id):
             raise HTTPException(409, "Ваш голос ещё не готов — запишите его на странице «Мой голос»")
         voice, my_voice, asked_engine = "", True, "hit"
@@ -2376,7 +2379,7 @@ async def api_studio_start(
            if engine == "suno" else {}),
         # Свой голос (проба владельца, /voice): песню поёт голос человека
         **({"persona_id": own_voice.voice_id(user.id)}
-           if engine == "suno" and my_voice and mode == "create" and own_voice.voice_id(user.id) else {}),
+           if engine == "suno" and my_voice and mode in ("create", "restyle") and own_voice.voice_id(user.id) else {}),
         # Настройки YuE2: близость к оригиналу, сила стиля, смелость
         **({"closeness": closeness if closeness in ("full", "melody", "free") else "melody",
             "cfg_scale": max(0.8, min(1.8, float(cfg_scale))), "creativity": clamp(creativity)}
