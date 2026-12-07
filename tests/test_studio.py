@@ -727,6 +727,15 @@ def test_admin_sets_credits_and_grants_studio(studio_app):
     row = next(u for u in client.get("/api/admin/users").json()["users"] if u["id"] == friend.id)
     assert row["studioCredits"] == 0 and row["tier"] == "studio_month"
 
+    # «Начислить» (07.12): прибавка к остатку в базе, а не итоговое число --
+    # клиент мог потратить кредиты, пока админка была открыта
+    store.add_studio_credits(friend.id, 280)
+    store.spend_studio_credit(friend.id, 10)                     # потратил, пока страница открыта
+    answer = client.post(f"/api/admin/user/{friend.id}", data={"add_credits": 10})
+    assert answer.json()["studioCredits"] == 280 and store.user(friend.id).studio_credits == 280
+    assert client.post(f"/api/admin/user/{friend.id}", data={"add_credits": -1000}).json()["studioCredits"] == 0
+    assert client.post(f"/api/admin/user/{friend.id}", data={"add_credits": 10**6}).status_code == 400
+
 
 def test_pack_lets_start_without_balance(studio_app):
     app_module, client, user, submitted = studio_app

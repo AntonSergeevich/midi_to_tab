@@ -794,6 +794,7 @@ def api_admin_set(
     grant_days: int = Form(0),
     grant_tier: str = Form("month"),
     studio_credits: int | None = Form(None),
+    add_credits: int | None = Form(None),
 ):
     """Пометки, ручное продление подписки и кредиты Студии -- например,
     музыкантам, которым владелец даёт сервис в пользование на месяц."""
@@ -813,6 +814,10 @@ def api_admin_set(
         if not 0 <= studio_credits <= 100000:
             raise HTTPException(400, "Кредитов -- от 0 до 100000")
         storage.set_studio_credits(user_id, studio_credits)
+    if add_credits:
+        if not -100000 <= add_credits <= 100000:
+            raise HTTPException(400, "Начислить можно от −100000 до 100000 кредитов")
+        storage.change_studio_credits(user_id, add_credits)
     if grant_days:
         if grant_tier not in ("month", "studio_month"):
             raise HTTPException(400, "Неизвестный тариф")

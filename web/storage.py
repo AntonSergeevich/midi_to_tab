@@ -437,6 +437,17 @@ class Storage:
         with self._connect() as conn:
             return conn.execute("SELECT 1 FROM jobs WHERE user_id = ? LIMIT 1", (user_id,)).fetchone() is not None
 
+    def change_studio_credits(self, user_id: str, delta: int) -> int:
+        """Начислить (или списать, delta < 0) кредиты -- кнопка «Начислить» в
+        админке. Прибавка одним запросом к тому, что есть в базе сейчас, а не
+        к числу на открытой странице: клиент мог потратить кредиты, пока
+        страница была открыта. Ниже нуля не уходит. Возвращает новый остаток."""
+        with self._connect() as conn:
+            conn.execute("UPDATE users SET studio_credits = MAX(0, studio_credits + ?) WHERE id = ?",
+                         (delta, user_id))
+            row = conn.execute("SELECT studio_credits FROM users WHERE id = ?", (user_id,)).fetchone()
+        return int(row["studio_credits"]) if row else 0
+
     def set_studio_credits(self, user_id: str, count: int) -> None:
         """Ровно столько кредитов -- выдаёт владелец в админке."""
         with self._connect() as conn:

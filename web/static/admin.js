@@ -167,9 +167,11 @@ function render() {
         ${u.credits > 0 ? ` · куплено треков ${u.credits}` : ''}
         ${u.balance > 0 ? ` · баланс ${u.balance} ₽` : ''}
       </span>
-      <label class="check" title="Кредиты Студии: песня — 10, кавер — 15. Вписать число и нажать Enter">
-        кредиты <input type="number" data-act="credits" min="0" max="100000" step="1"
-        value="${u.studioCredits || 0}" style="width:76px"></label>
+      <span class="check" title="Сколько кредитов Студии у человека сейчас">кредиты
+        <b data-role="credits">${u.studioCredits || 0}</b></span>
+      <input type="number" data-act="delta" step="1" placeholder="+30" style="width:76px"
+        title="Сколько прибавить к тому, что есть. С минусом — списать">
+      <button data-act="addcredits" title="Прибавить к остатку (с минусом — списать)">Начислить</button>
       <button data-act="grant" data-tier="month" title="Подписка «Музыкант» на 30 дней, без кредитов">+30 дн «Музыкант»</button>
       <button data-act="grant" data-tier="studio_month" title="«Студия» на 30 дней: мультитрек и всё остальное, без кредитов">+30 дн «Студия»</button>
       <span class="muted" data-role="status"></span>
@@ -211,8 +213,26 @@ function render() {
       send({ is_admin: e.target.checked });
     row.querySelector('[data-act="note"]').onchange = (e) =>
       send({ note: e.target.value });
-    row.querySelector('[data-act="credits"]').onchange = (e) =>
-      send({ studio_credits: Math.max(0, Math.round(Number(e.target.value) || 0)) });
+    // Кредиты -- прибавкой к остатку в базе (07.12): поле «итоговое число»
+    // со стрелками сохраняло каждое нажатие и путало, сколько станет
+    const delta = row.querySelector('[data-act="delta"]');
+    const add = async () => {
+      const count = Math.round(Number(delta.value) || 0);
+      if (!count) { status.innerHTML = '<span class="bad">впишите, сколько начислить</span>'; return; }
+      const who = row.querySelector('.name').textContent.trim();
+      if (!confirm(count > 0 ? `Начислить ${count} кредитов: ${who}?` : `Списать ${-count} кредитов: ${who}?`)) return;
+      const form = new FormData();
+      form.append('add_credits', count);
+      const response = await fetch(`/api/admin/user/${id}`, { method: 'POST', body: form });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) { status.innerHTML = `<span class="bad">${data.detail || 'не получилось'}</span>`; return; }
+      row.querySelector('[data-role="credits"]').textContent = data.studioCredits;
+      delta.value = '';
+      status.innerHTML = `<span class="ok">${count > 0 ? '+' : '−'}${Math.abs(count)} → стало ${data.studioCredits}</span>`;
+      setTimeout(() => { status.textContent = ''; }, 4000);
+    };
+    row.querySelector('[data-act="addcredits"]').onclick = add;
+    delta.onkeydown = (e) => { if (e.key === 'Enter') add(); };
     row.querySelectorAll('[data-act="grant"]').forEach((button) => {
       button.onclick = async () => {
         await send({ grant_days: 30, grant_tier: button.dataset.tier });
