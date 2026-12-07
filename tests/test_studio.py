@@ -3844,6 +3844,7 @@ def test_own_voice_sample_phrase_then_song_with_persona(studio_app, monkeypatch,
     assert client.get("/" + path.replace("sample.mp3", "phrase.mp3")).status_code == 403
     assert client.post("/api/voice/phrase", files={"file": ("p.wav", wav.read_bytes())}).status_code == 200
     assert asked[1]["task"] == "voice_create" and asked[1]["task_id"] == "t1"
+    assert asked[1]["voice_name"].startswith("naslux-") and "@" not in asked[1]["voice_name"]
     assert client.get("/api/voice").json()["ready"] is True
     started = client.post("/api/studio", data={"mode": "create", "engine": "hit", "my_voice": "true",
                                                "prompt": "рок", "lyrics": "[Verse]\nПою сам"})

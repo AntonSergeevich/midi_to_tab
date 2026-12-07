@@ -138,9 +138,12 @@ def create_voice(user_id: str, link: str, on_ready=None) -> None:
     плату: платят за готовый голос, не за попытку."""
     before = load(user_id)
     try:
+        # voice_name обязателен (07.12: «GenAPI ответил 422: Поле voice_name
+        # обязательно»); имя видно только у провайдера -- без почты и имени
+        # человека, по одному номеру аккаунта
         rid = genapi.start(genapi.SUNO, {"model": genapi.SUNO_MODEL, "task": "voice_create",
                                          "translate_input": False, "task_id": before["task_id"],
-                                         "upload_url": link})
+                                         "upload_url": link, "voice_name": voice_name(user_id)})
         state = genapi.wait(rid, timeout=600, every=5)
         made = _found(state, "voice_id", "voiceId", "persona_id", "personaId", "id")
         if not made:
@@ -177,6 +180,11 @@ def forget(user_id: str) -> dict:
             except OSError:
                 pass
         return save(user_id, {"stage": "none"})
+
+
+def voice_name(user_id: str) -> str:
+    """Название голоса у провайдера: «naslux-» и начало номера аккаунта."""
+    return "naslux-" + "".join(c for c in user_id if c.isalnum())[:8]
 
 
 def run_later(target, *args) -> None:
