@@ -76,15 +76,21 @@
     </section>
 
     <section class="vc-step" id="vcReady" hidden>
-      <h2>3. Голос готов — споём?</h2>
-      <p><input type="text" id="vcTitle" placeholder="Название песни"></p>
-      <p><input type="text" id="vcStyle" placeholder="Стиль: например, лирический рок, гитара, медленно"></p>
-      <p><textarea id="vcLyrics" placeholder="Текст песни: [Verse] … [Chorus] …"></textarea></p>
+      <h2>3. Голос сохранён ✓</h2>
+      <p>Голос хранится в вашем аккаунте — сочинять песню сейчас не нужно. Когда захотите, в Студии: «Создать» → голос «🎙 Мой голос». Песня своим голосом стоит как обычная.</p>
       <div class="vc-row">
-        <button type="button" class="vc-btn btn" id="vcSing">Спеть моим голосом</button>
-        <a href="/studio" class="muted">Песня появится в Студии</a>
+        <button type="button" class="vc-btn" id="vcGoStudio" onclick="location.href='/studio'">Перейти в Студию</button>
       </div>
-      <p class="muted">Дальше — прямо в Студии: «Создать» → голос «🎙 Мой голос». Песня своим голосом стоит как обычная.</p>
+      <details id="vcSingBox">
+        <summary class="muted">Спеть песню прямо здесь (необязательно)</summary>
+        <p><input type="text" id="vcTitle" placeholder="Название песни"></p>
+        <p><input type="text" id="vcStyle" placeholder="Стиль: например, лирический рок, гитара, медленно"></p>
+        <p><textarea id="vcLyrics" placeholder="Текст песни: [Verse] … [Chorus] …"></textarea></p>
+        <div class="vc-row">
+          <button type="button" class="vc-btn btn-ghost" id="vcSing">Спеть моим голосом</button>
+          <span class="muted">Песня появится в Студии</span>
+        </div>
+      </details>
     </section>
 
     <p class="vc-row"><button type="button" class="vc-btn btn-ghost" id="vcReset" hidden>Удалить мой голос</button></p>
@@ -115,7 +121,7 @@
     if (st === 'checking') say('Слушаем образец… около полуминуты');
     else if (st === 'creating') say('Создаём ваш голос… до пары минут');
     else if (st === 'error') say('Не получилось: ' + (state.error || 'ошибка') + '. Попробуйте ещё раз.', true);
-    else if (st === 'ready') say('Голос готов ✓');
+    else if (st === 'ready') say('');
     else say('');
     clearTimeout(timer);
     if (busy) timer = setTimeout(load, 3000);
