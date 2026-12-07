@@ -403,6 +403,7 @@ window.NASLUX_EN = {
 "Две версии на выбор, обычно 1–3 минуты.": "Two versions to choose from, usually 1–3 minutes.",
 "Две версии на выбор. Или кавер: ваша песня в другом жанре.": "Two versions to choose from. Or a cover: your song in another genre.",
 "Две версии примерно за минуту: напор, живой голос, разборчивые слова, рэп и дуэты. Песня с нуля — 15 кредитов.": "Two versions in about a minute: drive, a live-sounding voice, clear words, rap and duets. A song from scratch is 15 credits.",
+"Делаем минус и голос — появятся под треком через 3–4 минуты 🎤": "Making the backing track and vocals — they'll appear under the track in 3–4 minutes 🎤",
 "Делаем минус — появится под треком за минуту 🎤": "Making the backing track — it will appear under the track in a minute 🎤",
 "Делаем на своём движке": "Making it on our own engine",
 "Делим своим разделением": "Splitting with our own separation",

@@ -1107,7 +1107,7 @@ function partsPanel(j, kids) {
         + (tab === 'stems' ? midiList(c) : '')
     : `<div class="st-version"><div class="st-row-main">${statusLine(c)}</div>${c.status === 'error' ? remove(c) : ''}</div>`}</div>`).join('');
   const which = several ? `<p class="muted st-parts-of">Версия «${esc(file.label || file.name)}» — нажмите другую версию выше, чтобы увидеть её дорожки</p>` : '';
-  const service = info.services[file.hit ? (tab === 'minus' ? 'hitminus' : 'stems12') : 'stems'] || info.services.stems;
+  const service = splitService(file, tab);
   const price = info.unlimited ? '' : ` · ${service.pack} ${plural(service.pack, 'кредит', 'кредита', 'кредитов')}`;
   const start = `<button type="button" class="st-info-read" data-act="${tab === 'minus' ? 'minus' : 'split'}"
       data-job="${j.id}" data-file="${esc(file.name)}">${tab === 'minus' ? 'Сделать минус и голос'
@@ -1135,6 +1135,19 @@ document.addEventListener('click', (e) => {
   }
   if (window.haptic) window.haptic('tick');
 });
+
+// Чем делится версия и почём: песню новой нейросети сервер делит её же
+// разделением (hitminus / stems12, api_studio_split_result), остальное --
+// нашим. Одна функция для кнопки и для окна подтверждения: 07.12 кнопка
+// писала «10 кредитов», а окно -- «3» (бралась цена обычного разделения).
+function splitService(file, kind) {
+  const hit = Boolean(file && file.hit && info.hitOpen);
+  return { hit, ...(info.services[hit ? (kind === 'minus' ? 'hitminus' : 'stems12') : 'stems'] || info.services.stems) };
+}
+function versionFile(jobId, fileName) {
+  const j = info.jobs.find((x) => x.id === jobId);
+  return j && (j.files || []).find((f) => f.name === fileName);
+}
 
 // Партия: MIDI -- по кнопке в ⋯ (наша расшифровка нот), статус -- прямо в строке
 function stemRow(c, f, title) {
@@ -2786,7 +2799,7 @@ async function act(what, jobId, fileName) {
   }
   if (what === 'minus') {
     // Минус и голос отдельно -- в один клик (раньше: разделить на 6 партий и глушить вокал)
-    const service = info.services.stems;
+    const service = splitService(versionFile(jobId, fileName), 'minus');
     const price = info.unlimited ? '' : ` за ${costText(service.pack, service.price)}`;
     if (!confirm(`Сделать минус — дорожку без голоса (и голос отдельно)${price}?`)) return;
     form.append('minus', true);
@@ -2794,15 +2807,17 @@ async function act(what, jobId, fileName) {
     if (!response.ok) {
       const error = await response.json().catch(() => ({}));
       toast(`${pick(OOPS, Date.now())} ${error.detail || ''}`);
-    } else toast('Делаем минус — появится под треком за минуту 🎤');
+    } else toast(service.hit ? 'Делаем минус и голос — появятся под треком через 3–4 минуты 🎤'
+      : 'Делаем минус — появится под треком за минуту 🎤');
     load();
     return;
   }
   if (what === 'split' || what === 'splitpro') {
     const pro = what === 'splitpro';
-    const service = pro ? info.services.stems_pro : info.services.stems;
+    const service = pro ? info.services.stems_pro : splitService(versionFile(jobId, fileName), 'split');
     const price = info.unlimited ? '' : ` за ${costText(service.pack, service.price)}`;
-    if (!confirm(pro ? `До 12 партий и MIDI каждой${price}?` : `Разделить эту версию на партии${price}?`)) return;
+    if (!confirm(pro ? `До 12 партий и MIDI каждой${price}?`
+      : service.hit ? `Разделить на 12 дорожек${price}?` : `Разделить эту версию на партии${price}?`)) return;
     form.append('pro', pro);
     const response = await fetch(`/api/studio/${jobId}/stems`, { method: 'POST', body: form });
     if (!response.ok) {

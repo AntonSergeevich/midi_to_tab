@@ -203,3 +203,60 @@ def test_tracks_follow_the_picked_version_and_can_be_deleted(live_studio_suno_on
             assert errors == []
         finally:
             browser.close()
+
+
+def test_confirm_shows_the_same_price_as_the_button_for_a_hit_song(live_studio_suno_only):
+    """07.12, письмо клиента: у песни новой нейросети кнопка «Сделать минус и
+    голос» писала 10 кредитов, а окно подтверждения -- 3 (цена обычного
+    разделения), списалось же 10. Окно называет ту же цену, что кнопка и сервер."""
+    app_module, user, port = live_studio_suno_only
+    base_url = f"http://127.0.0.1:{port}"
+    st, studio = app_module.storage, app_module.studio
+    st.add_studio_credits(user.id, 100)
+    song = st.create_job(user.id, "Без возврата", {"kind": "studio", "mode": "create", "engine": "suno"})
+    folder = app_module.studio_runner.folder(song.id)
+    os.makedirs(folder, exist_ok=True)
+    for name in ("create_1.mp3", "create_2.mp3"):
+        with open(os.path.join(folder, name), "wb") as f:
+            f.write(b"x")
+    st.update_job(song.id, status="done", result={"files": [
+        {"name": n, "label": f"Вариант {i}", "seconds": 60, "sunoId": f"a{i}", "sunoTask": "t"}
+        for i, n in enumerate(("create_1.mp3", "create_2.mp3"), 1)]})
+    minus, split = studio.credit_cost("hitminus"), studio.credit_cost("stems12")
+    assert minus != studio.credit_cost("stems") and split != studio.credit_cost("stems")
+
+    with sync_playwright() as pw:
+        executable = _chromium_executable(pw)
+        try:
+            browser = pw.chromium.launch(executable_path=executable, args=["--no-sandbox"])
+        except Exception as error:
+            pytest.skip(f"браузер playwright не поднялся: {error}")
+        try:
+            context = browser.new_context(viewport={"width": 1300, "height": 900}, locale="ru-RU")
+            context.add_cookies([{"name": "uid", "value": app_module.signer.dumps(user.id), "url": base_url}])
+            page = context.new_page()
+            errors, asked = [], []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+
+            def answer(dialog):
+                asked.append(dialog.message)
+                dialog.dismiss()
+            page.on("dialog", answer)
+            page.goto(f"{base_url}/studio", wait_until="networkidle")
+            page.locator(f'[data-open="{song.id}"]').first.click()
+            page.locator("#detailView .st-parts").wait_for()
+
+            page.locator('#detailView [data-partstab="minus"]').click()
+            button = page.locator('#detailView .st-parts [data-act="minus"]')
+            assert f"{minus} кредит" in button.inner_text()
+            button.click()
+            assert asked and f"{minus} кредит" in asked[-1], asked
+
+            page.locator('#detailView [data-partstab="stems"]').click()
+            button = page.locator('#detailView .st-parts [data-act="split"]')
+            assert f"{split} кредит" in button.inner_text()
+            button.click()
+            assert f"{split} кредит" in asked[-1] and "12 дорожек" in asked[-1], asked
+            assert errors == []
+        finally:
+            browser.close()
