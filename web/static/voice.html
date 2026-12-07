@@ -39,16 +39,22 @@
   <main class="vc">
     <h1>Свой голос</h1>
     <p class="muted">Нейросеть запомнит ваш голос и споёт им любую песню. Три шага, пара минут.</p>
+    <p class="muted" id="vcPrice"></p>
     <p class="vc-state" id="vcState"></p>
 
     <section class="vc-step" id="vcClosed" hidden>
-      <p>Функция пока в пробе. Войдите в аккаунт владельца.</p>
+      <p id="vcClosedText">Голос привязывается к аккаунту — <a href="/account?next=/voice">войдите или зарегистрируйтесь</a>.</p>
     </section>
 
     <section class="vc-step" id="vcSample" hidden>
       <h2>1. Спойте 15–30 секунд</h2>
       <p>Любую песню, своим обычным голосом, без музыки на фоне — в тихой комнате,
         телефон в 20–30 см от лица. Чем чище голос, тем точнее копия.</p>
+      <p class="muted">Записи передаются нейросети (Suno через сервис GenAPI) только чтобы создать голос,
+        и сразу после этого удаляются с нашего сервера. На ваших записях мы ничего не обучаем.
+        Удалить голос можно в любой момент кнопкой внизу. <a href="/privacy">Подробнее</a></p>
+      <label class="vc-row" style="margin-top:6px"><input type="checkbox" id="vcConsent">
+        <span>Это мой голос, и я согласен передать запись нейросети для создания голоса</span></label>
       <div class="vc-row">
         <button type="button" class="vc-btn" id="vcSampleRec">● Записать</button>
         <label class="vc-btn btn-ghost" style="display:inline-flex;align-items:center;cursor:pointer">
@@ -78,9 +84,10 @@
         <button type="button" class="vc-btn btn" id="vcSing">Спеть моим голосом</button>
         <a href="/studio" class="muted">Песня появится в Студии</a>
       </div>
+      <p class="muted">Дальше — прямо в Студии: «Создать» → голос «🎙 Мой голос». Песня своим голосом стоит как обычная.</p>
     </section>
 
-    <p class="vc-row"><button type="button" class="vc-btn btn-ghost" id="vcReset" hidden>Начать заново</button></p>
+    <p class="vc-row"><button type="button" class="vc-btn btn-ghost" id="vcReset" hidden>Удалить мой голос</button></p>
   </main>
 </div>
 <script>
@@ -94,6 +101,10 @@
   function draw() {
     const st = state.stage || 'none';
     show('vcClosed', !state.allowed);
+    if (state.registered && !state.allowed) $('vcClosedText').textContent = 'Свой голос сейчас недоступен — загляните чуть позже.';
+    const price = state.price || {};
+    $('vcPrice').textContent = state.unlimited || !price.credits ? ''
+      : `Создать голос — ${price.credits} кредитов или ${Math.round(price.rub)} ₽, один раз и только за готовый голос: не получилось — ничего не спишем.`;
     show('vcSample', state.allowed && ['none', 'checking'].includes(st) || (st === 'error' && state.step === 'sample'));
     show('vcPhrase', state.allowed && (['phrase', 'creating'].includes(st) || (st === 'error' && state.step === 'phrase')));
     show('vcReady', state.allowed && st === 'ready');
@@ -118,6 +129,10 @@
   async function send(url, blob, name) {
     const form = new FormData();
     form.append('file', blob, name);
+    if (url.endsWith('/sample')) {
+      if (!$('vcConsent').checked) { say('Отметьте согласие над кнопкой записи', true); return; }
+      form.append('consent', 'true');
+    }
     say('Отправляем запись…');
     const r = await fetch(url, { method: 'POST', body: form });
     const j = await r.json().catch(() => ({}));
@@ -161,9 +176,13 @@
   $('vcSampleFile').addEventListener('change', (e) => { const f = e.target.files[0]; if (f) send('/api/voice/sample', f, f.name); e.target.value = ''; });
   $('vcPhraseFile').addEventListener('change', (e) => { const f = e.target.files[0]; if (f) send('/api/voice/phrase', f, f.name); e.target.value = ''; });
   $('vcReset').addEventListener('click', async () => {
-    if (!confirm('Начать заново? Готовый голос забудется.')) return;
-    state = { ...state, ...(await (await fetch('/api/voice/reset', { method: 'POST' })).json()) };
+    if (!confirm('Удалить ваш голос и все записи? Чтобы снова петь своим голосом, его придётся создать заново.')) return;
+    const r = await fetch('/api/voice/reset', { method: 'POST' });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { say(j.detail || 'Не получилось удалить', true); return; }
+    state = { ...state, ...j };
     draw();
+    say('Голос и записи удалены');
   });
   $('vcSing').addEventListener('click', async () => {
     const form = new FormData();

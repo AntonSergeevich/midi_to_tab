@@ -3804,7 +3804,8 @@ def test_own_voice_sample_phrase_then_song_with_persona(studio_app, monkeypatch,
     genapi, own = app_module.genapi, app_module.own_voice
     monkeypatch.setenv("GENAPI_API_KEY", "ga-test")
     app_module.storage.register(user.id, "owner@example.com", app_module.auth.hash_password("пароль-владельца-1"))
-    assert client.get("/api/voice").json()["allowed"] is False           # не владелец -- закрыто
+    monkeypatch.setenv("NASLUX_VOICE_PUBLIC", "0")                       # проба: не владелец -- закрыто
+    assert client.get("/api/voice").json()["allowed"] is False
     assert client.post("/api/voice/sample", files={"file": ("a.wav", b"x")}).status_code == 403
     app_module.storage.set_flags(user.id, unlimited=True)
     monkeypatch.setattr(own, "run_later", lambda target, *args: target(*args))   # без потоков
@@ -3822,7 +3823,7 @@ def test_own_voice_sample_phrase_then_song_with_persona(studio_app, monkeypatch,
     short = tmp_path / "short.wav"
     subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "sine=frequency=220:duration=3", str(short)], check=True)
     assert client.post("/api/voice/sample", files={"file": ("s.wav", short.read_bytes())}).status_code == 400
-    got = client.post("/api/voice/sample", files={"file": ("s.wav", wav.read_bytes())})
+    got = client.post("/api/voice/sample", files={"file": ("s.wav", wav.read_bytes())}, data={"consent": "true"})
     assert got.status_code == 200, got.text
     state = client.get("/api/voice").json()
     assert state["stage"] == "phrase" and state["phrase"] == "Сердце поёт"
@@ -3830,7 +3831,7 @@ def test_own_voice_sample_phrase_then_song_with_persona(studio_app, monkeypatch,
     assert first["task"] == "voice_validate" and first["upload_url"].endswith("/sample.mp3") and first["vocal_end_s"] >= 11
     # ссылку на запись GenAPI забирает без куки, по подписи
     path = first["upload_url"].split("://", 1)[1].split("/", 1)[1]
-    assert client.get("/" + path).status_code == 200
+    assert client.get("/" + path).status_code == 404          # нейросеть забрала запись -- она удалена
     assert client.get("/" + path.replace("sample.mp3", "phrase.mp3")).status_code == 403
     assert client.post("/api/voice/phrase", files={"file": ("p.wav", wav.read_bytes())}).status_code == 200
     assert asked[1]["task"] == "voice_create" and asked[1]["task_id"] == "t1"
@@ -3888,7 +3889,7 @@ def test_own_voice_sample_survives_a_true_concurrent_race(studio_app, monkeypatc
     results: dict[str, object] = {}
 
     def attempt(name: str) -> None:
-        results[name] = client.post("/api/voice/sample", files={"file": (f"{name}.wav", audio)})
+        results[name] = client.post("/api/voice/sample", files={"file": (f"{name}.wav", audio)}, data={"consent": "true"})
 
     first = threading.Thread(target=attempt, args=("first",))
     first.start()
@@ -3896,7 +3897,7 @@ def test_own_voice_sample_survives_a_true_concurrent_race(studio_app, monkeypatc
 
     # Второй запрос приходит, пока первый ещё конвертирует файл -- стадия
     # должна быть уже занята ("checking"), а не ждать до конца конвертации.
-    second = client.post("/api/voice/sample", files={"file": ("second.wav", audio)})
+    second = client.post("/api/voice/sample", files={"file": ("second.wav", audio)}, data={"consent": "true"})
     assert second.status_code == 409, second.text
     assert len(calls) == 1, "второй запрос дошёл до конвертации -- claim() не остановил его заранее"
 
@@ -4236,3 +4237,68 @@ def test_stem_parts_delete_one_by_one_and_all_at_once(studio_app):
     st.update_job(stems, status="done")
     assert client.delete(f"/api/studio/{song.id}").json() == {"ok": True}
     assert st.job(stems) is None and not os.path.exists(folder)
+
+
+def test_own_voice_for_customers_consent_pay_on_ready_studio_and_full_delete(studio_app, monkeypatch, tmp_path):
+    """07.12, письмо клиента: «Мой голос» был только у владельца. Теперь -- у
+    всех, кто вошёл: согласие обязательно, денег должно хватать заранее, а
+    списываются они только за готовый голос; записи удаляются сразу после
+    своего шага; в Студии -- голос «own» для песни с нуля; «Удалить мой голос»
+    стирает всё."""
+    import os
+    import subprocess
+
+    app_module, client, user, submitted = studio_app
+    genapi, own, st, studio = app_module.genapi, app_module.own_voice, app_module.storage, app_module.studio
+    monkeypatch.setenv("GENAPI_API_KEY", "ga-test")
+    monkeypatch.setattr(own, "run_later", lambda target, *args: target(*args))
+    asked = []
+    monkeypatch.setattr(genapi, "start", lambda network, params: asked.append(params) or f"r{len(asked)}")
+    answers = {"r1": {"status": "success", "result": [{"task_id": "t1", "validate_info": "Сердце поёт"}]},
+               "r2": {"status": "failed", "result": []},
+               "r3": {"status": "success", "result": [{"voice_id": "v-7"}]}}
+    monkeypatch.setattr(genapi, "wait", lambda rid, **kw: answers[rid] if answers[rid]["status"] == "success"
+                        else (_ for _ in ()).throw(RuntimeError("нейросеть не ответила")))
+    wav = tmp_path / "s.wav"
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "sine=frequency=220:duration=12", str(wav)], check=True)
+    sample = {"file": ("s.wav", wav.read_bytes())}
+
+    assert client.get("/api/voice").json()["allowed"] is False               # гость -- войти
+    assert client.post("/api/voice/sample", files=sample, data={"consent": "true"}).status_code == 403
+    st.register(user.id, "kaleman@example.com", app_module.auth.hash_password("пароль-клиента-1"))
+    info = client.get("/api/voice").json()
+    price = studio.credit_cost("persona")
+    assert info["allowed"] is True and info["price"]["credits"] == price and info["canPay"] is False
+    assert client.post("/api/voice/sample", files=sample).status_code == 400  # без согласия
+    assert client.post("/api/voice/sample", files=sample, data={"consent": "true"}).status_code == 402
+    st.add_studio_credits(user.id, 100)
+    base = st.user(user.id).studio_credits
+    assert client.post("/api/voice/sample", files=sample, data={"consent": "true"}).status_code == 200
+    folder = own.folder(user.id)
+    assert not os.path.exists(os.path.join(folder, "sample.mp3"))            # забрали -- удалили
+
+    # фраза не прошла -- ничего не списано, запись удалена, можно прочитать снова
+    assert client.post("/api/voice/phrase", files={"file": ("p.wav", wav.read_bytes())}).status_code == 200
+    assert client.get("/api/voice").json()["stage"] == "error"
+    assert st.user(user.id).studio_credits == base
+    assert not os.path.exists(os.path.join(folder, "phrase.mp3"))
+    assert client.post("/api/voice/phrase", files={"file": ("p.wav", wav.read_bytes())}).status_code == 200
+    assert client.get("/api/voice").json()["ready"] is True
+    assert st.user(user.id).studio_credits == base - price                  # оплата -- за готовый голос
+
+    # Студия: «🎙 Мой голос» -- песня с нуля этим голосом, по цене обычной песни
+    assert client.get("/api/studio").json()["ownVoice"] == {"open": True, "ready": True}
+    assert client.post("/api/studio", data={"mode": "restyle", "voice": "own"}).status_code == 400
+    started = client.post("/api/studio", data={"mode": "create", "voice": "own", "prompt": "рэп",
+                                               "lyrics": "[Verse]\nЧитаю сам"})
+    assert started.status_code == 200, started.text
+    assert submitted[-1][1]["persona_id"] == "v-7"
+    job = st.job(started.json()["jobId"])
+    assert job.settings["voice"] == "own" and job.settings["engine"] == "suno"
+    assert st.user(user.id).studio_credits == base - price - studio.credit_cost("create")
+
+    # удалить голос -- записи и номер голоса стёрты, песню им больше не начать
+    assert client.post("/api/voice/reset").json()["stage"] == "none"
+    assert os.listdir(folder) == ["state.json"] and own.voice_id(user.id) == ""
+    again = client.post("/api/studio", data={"mode": "create", "voice": "own", "prompt": "рэп2", "lyrics": "x"})
+    assert again.status_code == 409

@@ -1,5 +1,5 @@
 {
- "template": "fe0ba323d5e588f1",
+ "template": "6a5826e7970987e1",
  "values": {
   "chordsPerDay": "30",
   "continueCredits": "15",
@@ -7,7 +7,7 @@
   "createCredits": "15",
   "createRub": "30",
   "creditRub": "2",
-  "date": "30 октября 2026",
+  "date": "7 декабря 2026",
   "extendCredits": "10",
   "freeSongs": "2",
   "karaokeCredits": "10",
@@ -19,6 +19,7 @@
   "packRate": "1.9900",
   "packStep": "10",
   "packWhat": "6 каверов или 6 песен",
+  "personaCredits": "30",
   "price": "199",
   "priceSingle": "9",
   "stems12Credits": "15",
@@ -31,10 +32,10 @@
   "studioWhat": "26 каверов или 26 песен",
   "topupMax": "10000",
   "topupMin": "50",
-  "version": "1.14",
+  "version": "1.15",
   "wavCredits": "10",
   "welcome": "30",
   "welcomeWhat": "2 кавера или 2 песни"
  },
- "version": "1.14"
+ "version": "1.15"
 }

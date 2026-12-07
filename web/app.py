@@ -1276,7 +1276,7 @@ def pricing_values() -> dict:
         "studioSingle": f"{studio.service('restyle').price:.0f}",
         "coverCredits": str(studio.credit_cost("restyle")),
         **{f"{k}Credits": str(studio.credit_cost(k)) for k in
-           ("create", "extend", "stems", "continue", "stems12", "wav", "karaoke")},
+           ("create", "extend", "stems", "continue", "stems12", "wav", "karaoke", "persona")},
         "studioCreate": f"{studio.SERVICES['create'].price:.0f}",
         "studioMonth": f"{billing.PLANS['studio_month']['price']:.0f}",
         "welcome": str(billing.WELCOME_CREDITS),
@@ -2083,6 +2083,8 @@ def api_studio(request: Request):
         "voices": {k: v[0] for k, v in studio.VOICES.items()},
         "myVoices": [{"id": v["id"], "name": v["name"]} for v in storage.voices(user.id)],
         "voiceCloneOpen": studio.voice_clone_open(),
+        # Свой голос (Suno): кнопка «＋ Мой голос» -> /voice; готов -- «🎙 Мой голос»
+        "ownVoice": {"open": _voice_allowed(user), "ready": bool(_voice_allowed(user) and own_voice.voice_id(user.id))},
         "balance": user.balance, "unlimited": user.unlimited, "registered": user.registered,
         "studioCredits": user.studio_credits,
         # свою запись переделывает Suno -- кнопка открыта, чужую сервер отклонит с объяснением
@@ -2186,9 +2188,19 @@ async def api_studio_start(
         raise HTTPException(503, why)
     if mode not in studio.SERVICES:
         raise HTTPException(400, "Неизвестная услуга")
+    # «🎙 Мой голос» в Студии -- свой голос Suno (web/voice.py): только песня
+    # с нуля, только когда голос готов
+    if voice == "own":
+        if mode != "create":
+            raise HTTPException(400, "Своим голосом нейросеть поёт песни с нуля — выберите «Создать»")
+        if not own_voice.voice_id(user.id):
+            raise HTTPException(409, "Ваш голос ещё не готов — запишите его на странице «Мой голос»")
+        voice, my_voice, asked_engine = "", True, "hit"
+    else:
+        asked_engine = engine
     service = studio.service(mode)
     pro = pro and mode == "stems"
-    asked = engine
+    asked = asked_engine
     engine = studio.restyle_engine() if mode in ("restyle", "create") or pro else "runpod"
     if asked == "yue2" and mode in ("restyle", "create") and studio.yue2_open(user):
         engine = "yue2"            # проба владельца, см. studio.YUE2_NAME
@@ -2212,6 +2224,9 @@ async def api_studio_start(
         raise HTTPException(503, "Песни с нуля пишет Mureka, а она на сервере не подключена")
     if reference and mode == "create" and engine != "mureka":
         raise HTTPException(503, "Песня «как в образце» временно недоступна — опишите стиль словами")
+    if my_voice and engine != "suno":
+        # без этой проверки песня тихо ушла бы на другой движок чужим голосом
+        raise HTTPException(503, "Своим голосом сейчас спеть не получится — нейросеть недоступна, попробуйте позже")
     if engine in ("yue2", "suno") and voice.startswith("my:"):
         raise HTTPException(503, "Свой голос сейчас недоступен — выберите мужской, женский или дуэт")
     if engine == "yue2" and mode == "create" and not lyrics.strip():
@@ -2287,7 +2302,7 @@ async def api_studio_start(
         title.strip()[:80], style, lyrics.strip()[:5000], audio_influence, style_influence,
         weirdness, melody, track, voice, keep_vocals, again, againFile, rights, reference, pro,
         engine, closeness, cfg_scale, creativity, negative.strip()[:200], wild, at,
-        file.filename if file else None,
+        file.filename if file else None, my_voice,
     )).encode()).hexdigest()
     # Лок не держим во время await ниже (чтение загружаемого файла) -- см.
     # docstring _studio_start_lock и тот же приём у api_studio_voice:
@@ -2312,7 +2327,8 @@ async def api_studio_start(
                  "style_influence": clamp(style_influence), "weirdness": clamp(weirdness)}
         voice = voice if voice in studio.VOICES or vocal_id else ""
         settings = {"kind": "studio", "mode": mode, "title": service.title, "preset": preset,
-                    **knobs, "track": track, "charged": 0, "engine": engine, "voice": voice,
+                    **knobs, "track": track, "charged": 0, "engine": engine,
+                    "voice": "own" if my_voice and engine == "suno" else voice,
                     "keepVocals": keep_vocals, "_startSig": start_sig,
                     **({"rights": {"kind": rights, "at": time.time(),
                                    "ip": request.client.host if request.client else ""}}
@@ -3004,11 +3020,47 @@ _lyrics_calls: dict[str, list[float]] = {}
 VOICE_FILES = ("sample.mp3", "phrase.mp3")
 
 
+def _voice_allowed(user) -> bool:
+    """Свой голос -- тем, кто вошёл в аккаунт (голос привязан к нему), когда
+    Suno подключён; NASLUX_VOICE_PUBLIC=0 -- снова только владельцу."""
+    return bool(user.registered and studio.suno_open(user) and (user.unlimited or studio.own_voice_public()))
+
+
 def _voice_user(request: Request):
     user = current_user(request)
-    if not (user.registered and studio.suno_open(user) and user.unlimited):
-        raise HTTPException(403, "Свой голос пока в пробе — скоро откроем для всех")
+    if not _voice_allowed(user):
+        raise HTTPException(403, "Свой голос доступен после входа в аккаунт" if not user.registered
+                            else "Свой голос сейчас недоступен — попробуйте позже")
     return user
+
+
+def _voice_price() -> dict:
+    service = studio.SERVICES["persona"]
+    return {"credits": studio.credit_cost("persona"), "rub": service.price}
+
+
+def _voice_can_pay(user) -> bool:
+    price = _voice_price()
+    return user.unlimited or user.studio_credits >= price["credits"] or user.balance >= price["rub"]
+
+
+def _voice_charge(user_id: str) -> dict | None:
+    """Плата за готовый голос (в фоне, из create_voice): сначала кредиты,
+    потом баланс. Не хватило к этому моменту -- голос всё равно отдаём:
+    деньги проверены перед записью, а отнять готовое хуже недобора."""
+    try:
+        user = storage.user(user_id)
+        price = _voice_price()
+        if not user or user.unlimited:
+            return None
+        if storage.spend_studio_credit(user_id, price["credits"]):
+            return {"credits": price["credits"], "at": time.time()}
+        if storage.spend_balance(user_id, price["rub"]):
+            return {"rub": price["rub"], "at": time.time()}
+        print(f"Свой голос: {user_id} -- не хватило на оплату готового голоса", flush=True)
+    except Exception as error:  # noqa: BLE001 -- голос уже создан, его не теряем
+        print(f"Свой голос: оплата не прошла -- {error!r}", flush=True)
+    return None
 
 
 def _voice_link(request: Request, user_id: str, name: str) -> str:
@@ -3072,14 +3124,22 @@ def voice_page() -> HTMLResponse:
 @app.get("/api/voice")
 def api_voice(request: Request):
     user = current_user(request)
-    allowed = user.registered and studio.suno_open(user) and user.unlimited
-    return {"allowed": bool(allowed), **(own_voice.public(own_voice.load(user.id)) if allowed else {})}
+    allowed = _voice_allowed(user)
+    return {"allowed": allowed, "registered": bool(user.registered), "price": _voice_price(),
+            "unlimited": bool(user.unlimited), "canPay": _voice_can_pay(user),
+            **(own_voice.public(own_voice.load(user.id)) if allowed else {})}
 
 
 @app.post("/api/voice/sample")
-async def api_voice_sample(request: Request, file: UploadFile = File(...)):
+async def api_voice_sample(request: Request, file: UploadFile = File(...), consent: bool = Form(False)):
     """Шаг 1: образец пения -> фраза, которую надо прочитать вслух."""
     user = _voice_user(request)
+    if not consent:
+        raise HTTPException(400, "Отметьте, что это ваш голос и вы согласны передать запись нейросети")
+    if not _voice_can_pay(user):
+        price = _voice_price()
+        raise HTTPException(402, f"Свой голос стоит {price['credits']} кредитов или {price['rub']:.0f} ₽ — "
+                                 "платите только за готовый голос. Пополните счёт на странице тарифов.")
     # own_voice.claim занимает стадию "checking" под локом ДО await ниже --
     # тот же приём, что у _voice_lock (api_studio_voice): без него два
     # быстрых запроса (вторая вкладка, телефон, повтор после обрыва сети)
@@ -3110,14 +3170,18 @@ async def api_voice_phrase(request: Request, file: UploadFile = File(...)):
             own_voice.save(user.id, before)   # нет task_id -- откатываем, это не попытка создания
         raise HTTPException(409, "Сначала запишите образец пения")
     await _voice_save(user.id, file, "phrase.mp3")
-    own_voice.run_later(own_voice.create_voice, user.id, _voice_link(request, user.id, "phrase.mp3"))
+    own_voice.run_later(own_voice.create_voice, user.id, _voice_link(request, user.id, "phrase.mp3"), _voice_charge)
     return own_voice.public(own_voice.load(user.id))
 
 
 @app.post("/api/voice/reset")
 def api_voice_reset(request: Request):
-    user = _voice_user(request)
-    return own_voice.public(own_voice.save(user.id, {"stage": "none"}))
+    """«Удалить мой голос»: записи и голос стираются с сервера целиком.
+    Не зависит от того, открыт ли сейчас свой голос: удалить своё можно всегда."""
+    user = current_user(request)
+    if own_voice.load(user.id).get("stage") in ("checking", "creating"):
+        raise HTTPException(409, "Нейросеть ещё работает с записью — удалите через минуту")
+    return {**own_voice.public(own_voice.forget(user.id)), "allowed": _voice_allowed(user)}
 
 
 @app.get("/api/voice/file/{user_id}/{e}/{s}/{name}")

@@ -178,6 +178,7 @@ function showMode() {
   document.querySelectorAll('#modes button').forEach((b) =>
     b.classList.toggle('on', b.dataset.mode === mode));
   $('modeHint').textContent = MODE[mode].hint;
+  if (info && info.voices) renderVoices();          // «🎙 Мой голос» -- только в «Создать»
   // Проба YuE2 -- у владельца (безлимит), в «С нуля» и «Переделать». Пока
   // Mureka без денег, YuE2 -- движок для всех (yue2Public), без галочки
   // Проба новой нейросети (GenAPI) -- у владельца; включена -- главнее YuE2
@@ -522,6 +523,8 @@ function playButton(f, title) {
 }
 
 function renderVoices() {
+  const own = info.ownVoice || {};
+  if (voice === 'own' && (mode !== 'create' || !own.ready)) voice = '';
   const learning = info.jobs.filter((j) => j.mode === 'voice' && ['queued', 'running'].includes(j.status));
   $('voices').innerHTML = Object.entries(info.voices || {}).map(([key, title]) =>
     `<button type="button" class="preset${key === voice ? ' selected' : ''}" data-voice="${key}">${esc(title)}</button>`).join('')
@@ -529,7 +532,12 @@ function renderVoices() {
     + (info.restyleEngine === 'mureka' ? info.myVoices || [] : []).map((v) =>
       `<button type="button" class="preset mine${`my:${v.id}` === voice ? ' selected' : ''}" data-voice="my:${v.id}">🎙 ${esc(v.name)}</button>`).join('')
     + learning.map((j) => `<button type="button" class="preset mine" disabled>🎙 ${esc(j.name)} · учим…</button>`).join('')
-    + (info.voiceCloneOpen && info.restyleEngine === 'mureka' ? '<button type="button" class="preset add" data-voice="add">＋ Мой голос</button>' : '');
+    + (info.voiceCloneOpen && info.restyleEngine === 'mureka' ? '<button type="button" class="preset add" data-voice="add">＋ Мой голос</button>' : '')
+    // Свой голос через Suno (страница /voice): готов -- выбрать, нет -- создать.
+    // Поёт только песни с нуля -- в остальных режимах не показываем.
+    + (mode !== 'create' || !own.open ? '' : own.ready
+      ? `<button type="button" class="preset mine${voice === 'own' ? ' selected' : ''}" data-voice="own">🎙 Мой голос</button>`
+      : '<a class="preset add" href="/voice">＋ Мой голос</a>');
 }
 
 // Поиск и страницы: список перерисовывается при каждом опросе сервера,
@@ -959,7 +967,7 @@ function trackInfo(j) {
   if (!files.some((f) => f.name === infoFile)) infoFile = files.length ? files[0].name : '';
   const f = files.find((x) => x.name === infoFile) || {};
   const k = (j.keys || {})[infoFile] || {};
-  const voice = j.voice && info.voices ? info.voices[j.voice] : '';
+  const voice = j.voice === 'own' ? 'Мой голос' : j.voice && info.voices ? info.voices[j.voice] : '';
   const facts = [
     ['Что это', MODE[j.mode] ? MODE[j.mode].title : j.title],
     ['Версия', f.label], ['Длина', time(f.seconds)],

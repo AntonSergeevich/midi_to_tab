@@ -10,8 +10,10 @@
 3. generate с persona_id=voiceId, persona_model=voice_persona -- песня
    этим голосом.
 
-Пока это проба владельца (страница /voice). Состояние -- в папке данных
-voices/<id пользователя>/state.json, записи -- там же (sample.mp3, phrase.mp3).
+Страница /voice. Состояние -- в папке данных voices/<id пользователя>/state.json.
+Записи (sample.mp3, phrase.mp3) лежат там же только пока их забирает
+нейросеть: после своего шага каждая удаляется (07.12, вопрос клиента о
+конфиденциальности). forget() стирает всё -- и записи, и голос.
 """
 from __future__ import annotations
 
@@ -127,10 +129,13 @@ def check_sample(user_id: str, link: str, seconds: float) -> None:
     except Exception as error:  # noqa: BLE001 -- любую ошибку показываем человеку
         print(f"Свой голос: образец не принят -- {error}", flush=True)
         save(user_id, {"stage": "error", "step": "sample", "error": genapi.neutral(str(error))[:300]})
+    finally:
+        drop(user_id, "sample.mp3")
 
 
-def create_voice(user_id: str, link: str) -> None:
-    """Шаг 2 в фоне: запись фразы -> voiceId."""
+def create_voice(user_id: str, link: str, on_ready=None) -> None:
+    """Шаг 2 в фоне: запись фразы -> voiceId. on_ready(user_id) -- списать
+    плату: платят за готовый голос, не за попытку."""
     before = load(user_id)
     try:
         rid = genapi.start(genapi.SUNO, {"model": genapi.SUNO_MODEL, "task": "voice_create",
@@ -140,13 +145,38 @@ def create_voice(user_id: str, link: str) -> None:
         made = _found(state, "voice_id", "voiceId", "persona_id", "personaId", "id")
         if not made:
             raise RuntimeError(f"нейросеть не прислала голос: {_short(state)[:300]}")
+        paid = on_ready(user_id) if on_ready else None
         save(user_id, {"stage": "ready", "voice_id": made, "phrase": before.get("phrase", ""),
-                       "cost": state.get("cost"), "raw_create": _short(state), "created": time.time()})
+                       "cost": state.get("cost"), "raw_create": _short(state), "created": time.time(),
+                       **({"paid": paid} if paid else {})})
     except Exception as error:  # noqa: BLE001
         print(f"Свой голос: голос не создан -- {error}", flush=True)
         # фраза остаётся: можно прочитать ещё раз, не начиная сначала
         save(user_id, {**{k: before.get(k) for k in ("phrase", "task_id")},
                        "stage": "error", "step": "phrase", "error": genapi.neutral(str(error))[:300]})
+    finally:
+        drop(user_id, "phrase.mp3")
+
+
+def drop(user_id: str, *names: str) -> None:
+    """Удалить записи голоса с диска: нейросеть их уже забрала."""
+    for name in names:
+        try:
+            os.remove(os.path.join(folder(user_id), name))
+        except OSError:
+            pass
+
+
+def forget(user_id: str) -> dict:
+    """«Удалить мой голос»: записи, состояние и номер голоса -- всё."""
+    with _lock:
+        path = folder(user_id)
+        for name in os.listdir(path):
+            try:
+                os.remove(os.path.join(path, name))
+            except OSError:
+                pass
+        return save(user_id, {"stage": "none"})
 
 
 def run_later(target, *args) -> None:

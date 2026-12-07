@@ -260,3 +260,46 @@ def test_confirm_shows_the_same_price_as_the_button_for_a_hit_song(live_studio_s
             assert errors == []
         finally:
             browser.close()
+
+
+def test_own_voice_button_in_create_and_voice_page_asks_consent(live_studio_suno_only, monkeypatch):
+    """07.12: свой голос открыт клиентам. В «Создать» -- «＋ Мой голос» (ведёт
+    на /voice), готов -- «🎙 Мой голос»; в других режимах его нет. Страница
+    /voice показывает цену и не шлёт запись без согласия."""
+    app_module, user, port = live_studio_suno_only
+    base_url = f"http://127.0.0.1:{port}"
+    st, own = app_module.storage, app_module.own_voice
+    st.register(user.id, "voice@example.com", app_module.auth.hash_password("пароль-клиента-1"))
+
+    with sync_playwright() as pw:
+        executable = _chromium_executable(pw)
+        try:
+            browser = pw.chromium.launch(executable_path=executable, args=["--no-sandbox"])
+        except Exception as error:
+            pytest.skip(f"браузер playwright не поднялся: {error}")
+        try:
+            context = browser.new_context(viewport={"width": 1300, "height": 900}, locale="ru-RU")
+            context.add_cookies([{"name": "uid", "value": app_module.signer.dumps(user.id), "url": base_url}])
+            page = context.new_page()
+            errors = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.goto(f"{base_url}/studio", wait_until="networkidle")
+            page.locator('[data-mode="create"]').click()
+            assert page.locator('#voices a[href="/voice"]').count() == 1
+
+            page.goto(f"{base_url}/voice", wait_until="networkidle")
+            assert "30 кредитов" in page.locator("#vcPrice").inner_text()
+            assert page.locator("#vcSample").is_visible() and not page.locator("#vcConsent").is_checked()
+
+            own.save(user.id, {"stage": "ready", "voice_id": "v-1"})
+            page.goto(f"{base_url}/studio", wait_until="networkidle")
+            page.locator('[data-mode="create"]').click()
+            mine = page.locator('#voices [data-voice="own"]')
+            assert mine.count() == 1
+            mine.click()
+            assert "selected" in mine.get_attribute("class")
+            page.locator('[data-mode="restyle"]').click()
+            assert page.locator('#voices [data-voice="own"]').count() == 0
+            assert errors == []
+        finally:
+            browser.close()

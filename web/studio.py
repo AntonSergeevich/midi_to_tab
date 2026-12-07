@@ -89,6 +89,9 @@ SERVICES = {
     "wav": Service("WAV для релиза", 29.0),
     "karaoke": Service("Суфлёр: текст в такт", 29.0),
     "voice": Service("Мой голос для песен", 49.0),
+    # Свой голос через Suno (GenAPI voice_validate + voice_create): платят
+    # один раз, за готовый голос; песни им -- по цене обычной песни
+    "persona": Service("Свой голос для песен", 79.0),
     "stems_pro": Service("Глубокое разделение + MIDI", 149.0),
 }
 
@@ -112,7 +115,7 @@ MUREKA_STATES = {"preparing": "Готовим трек", "queued": "В очер�
 # Живые замеры (28.09): продление -- $0.03, песня «как в образце» -- $0.09 за две.
 CREDIT_COST = {"create": 15, "restyle": 40, "keep": 20, "enrich": 5, "stems": 3, "extend": 10,
                "continue": 15, "stems12": 15, "hitminus": 10, "wav": 10, "karaoke": 10,
-               "voice": 10, "stems_pro": 60}  # глубокое разделение Mureka -- $0.70
+               "voice": 10, "stems_pro": 60, "persona": 30}  # глубокое разделение Mureka -- $0.70
 # «Сохранить мой голос» (track/generate без вокала + сведение) дешевле обычной
 # переделки (remix с двумя версиями) ровно вдвое -- вдвое же дешевле и с
 # баланса: 49 ₽, а не полные 99. Раньше это отражалось только в кредитах
@@ -281,6 +284,14 @@ def english_style(style: str) -> str:
         if words:
             tags.append(" ".join(dict.fromkeys(words)))
     return ", ".join(dict.fromkeys(tags))[:500] or text
+
+
+def own_voice_public() -> bool:
+    """«Свой голос» (Suno, web/voice.py) для всех, кто вошёл в аккаунт
+    (владелец, 07.12: «делай всё, что можешь»). NASLUX_VOICE_PUBLIC=0 --
+    снова только проба владельца."""
+    from . import genapi
+    return genapi.ready() and os.environ.get("NASLUX_VOICE_PUBLIC", "1") == "1"
 
 
 def voice_clone_open() -> bool:
