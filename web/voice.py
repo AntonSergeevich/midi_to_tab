@@ -154,9 +154,11 @@ def create_voice(user_id: str, link: str, on_ready=None) -> None:
                        **({"paid": paid} if paid else {})})
     except Exception as error:  # noqa: BLE001
         print(f"Свой голос: голос не создан -- {error}", flush=True)
-        # фраза остаётся: можно прочитать ещё раз, не начиная сначала
-        save(user_id, {**{k: before.get(k) for k in ("phrase", "task_id")},
-                       "stage": "error", "step": "phrase", "error": genapi.neutral(str(error))[:300]})
+        # Проверка образца у GenAPI одноразовая (07.12: «Аудиозапись не прошла
+        # проверку или уже была использована (проверка одноразовая)»): после
+        # неудачной фразы та же фраза уже не пройдёт -- назад к образцу
+        save(user_id, {"stage": "error", "step": "sample",
+                       "error": genapi.neutral(str(error))[:300] + ". Запишите образец ещё раз — фраза будет новая"})
     finally:
         drop(user_id, "phrase.mp3")
 

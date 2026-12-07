@@ -4287,11 +4287,16 @@ def test_own_voice_for_customers_consent_pay_on_ready_studio_and_full_delete(stu
     folder = own.folder(user.id)
     assert not os.path.exists(os.path.join(folder, "sample.mp3"))            # забрали -- удалили
 
-    # фраза не прошла -- ничего не списано, запись удалена, можно прочитать снова
+    # фраза не прошла -- ничего не списано, запись удалена; проверка у GenAPI
+    # одноразовая -- та же фраза второй раз не пройдёт, назад к образцу
     assert client.post("/api/voice/phrase", files={"file": ("p.wav", wav.read_bytes())}).status_code == 200
-    assert client.get("/api/voice").json()["stage"] == "error"
+    state = client.get("/api/voice").json()
+    assert state["stage"] == "error" and state["step"] == "sample" and "phrase" not in state
     assert st.user(user.id).studio_credits == base
     assert not os.path.exists(os.path.join(folder, "phrase.mp3"))
+    assert client.post("/api/voice/phrase", files={"file": ("p.wav", wav.read_bytes())}).status_code == 409
+    answers["r3"], answers["r4"] = answers["r1"], answers["r3"]               # новый образец -- новая фраза
+    assert client.post("/api/voice/sample", files=sample, data={"consent": "true"}).status_code == 200
     assert client.post("/api/voice/phrase", files={"file": ("p.wav", wav.read_bytes())}).status_code == 200
     assert client.get("/api/voice").json()["ready"] is True
     assert st.user(user.id).studio_credits == base - price                  # оплата -- за готовый голос
