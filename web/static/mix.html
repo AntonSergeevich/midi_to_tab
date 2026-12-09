@@ -69,6 +69,11 @@
       <option value="bar2">раз в 2 такта</option>
     </select>
     <select id="metroSound" class="mx-select" title="Звук метронома" aria-label="Звук метронома"></select>
+    <select id="metroOut" class="mx-select" title="Куда выводить метроном — например, только в ушные мониторы. Левый канал: музыка уходит в правый, разведите кабелем-разветвителем. 3–4 карты: музыка на выходах 1–2, метроном на 3–4" aria-label="Выход метронома">
+      <option value="mix">выход: общий</option>
+      <option value="split">выход: левый канал</option>
+      <option value="quad">выход: 3–4 карты</option>
+    </select>
     <label class="mx-mini mx-metrovol" title="Громкость метронома"><input type="range" id="metroVol" min="0" max="200" value="120"
       aria-label="Громкость метронома"></label>
     <button type="button" class="mx-toggle" id="countIn" aria-pressed="false" title="Такт отсчёта перед стартом">

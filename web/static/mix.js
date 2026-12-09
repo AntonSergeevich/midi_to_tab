@@ -132,9 +132,89 @@ function audio() {
   // вдвое меньше, чем на 44.1 кГц.
   try { ctx = new Ctx({ sampleRate: 32000 }); } catch (error) { ctx = new Ctx(); }
   master = ctx.createGain();
-  master.connect(limiter(ctx)).connect(ctx.destination);
-  metroGain = window.metroSound.output(ctx, $('metroVol').value);
+  musicOut = master.connect(limiter(ctx));
+  metroOut = ctx.createGain();
+  metroGain = window.metroSound.output(ctx, $('metroVol').value, metroOut);
+  routeOutputs();
   return ctx;
+}
+
+// Куда выводить метроном (репетиция: щелчок -- барабанщику в «уши», в зал --
+// только музыка). Это настройка железа, а не трека -- одна на все песни.
+//   mix   -- вместе с музыкой (как раньше);
+//   split -- метроном в левый канал, музыка (в моно) в правый: разведите
+//            кабелем-разветвителем «мини-джек -> 2 джека» на пульт и в мониторы;
+//   quad  -- звуковая карта с 4+ выходами: музыка в 1-2, метроном в 3-4.
+// Всё -- в одном AudioContext, поэтому щелчок идёт с музыкой сэмпл в сэмпл
+// (отдельное устройство через setSinkId дало бы свою задержку и уплывание).
+const OUT_KEY = 'naslux.metroOut';
+let musicOut = null, metroOut = null, outNodes = [];
+
+function quadReady() {
+  return Boolean(ctx ? ctx.destination.maxChannelCount >= 4 : true);
+}
+
+function outMode() {
+  let mode = 'mix';
+  try { mode = localStorage.getItem(OUT_KEY) || 'mix'; } catch (error) { /* приватный режим */ }
+  if (mode === 'quad' && !quadReady()) mode = 'mix';
+  return ['mix', 'split', 'quad'].includes(mode) ? mode : 'mix';
+}
+
+function routeOutputs() {
+  if (!ctx) return;
+  const mode = outMode();
+  [musicOut, metroOut, ...outNodes].forEach((n) => { try { n.disconnect(); } catch (error) { /* */ } });
+  outNodes = [];
+  const dest = ctx.destination;
+  const mono = () => {
+    const g = ctx.createGain();
+    g.channelCount = 1;
+    g.channelCountMode = 'explicit';      // стерео -> моно сложением, ничего не теряется
+    g.channelInterpretation = 'speakers';
+    outNodes.push(g);
+    return g;
+  };
+  if (mode === 'split') {
+    dest.channelCount = 2;
+    dest.channelInterpretation = 'speakers';
+    const merge = ctx.createChannelMerger(2);
+    outNodes.push(merge);
+    metroOut.connect(mono()).connect(merge, 0, 0);       // левый -- метроном
+    musicOut.connect(mono()).connect(merge, 0, 1);       // правый -- музыка
+    merge.connect(dest);
+  } else if (mode === 'quad') {
+    dest.channelCount = Math.min(dest.maxChannelCount, 4);
+    dest.channelInterpretation = 'discrete';             // выходы 1-4 по номерам, без «квадро»-смешивания
+    const merge = ctx.createChannelMerger(4);
+    const music = ctx.createChannelSplitter(2);
+    const metro = ctx.createChannelSplitter(2);
+    outNodes.push(merge, music, metro);
+    const stereo = (src, split) => {
+      const g = ctx.createGain();
+      g.channelCount = 2;
+      g.channelCountMode = 'explicit';                   // моно-щелчок -> в оба уха
+      outNodes.push(g);
+      src.connect(g).connect(split);
+    };
+    stereo(musicOut, music);
+    stereo(metroOut, metro);
+    music.connect(merge, 0, 0); music.connect(merge, 1, 1);
+    metro.connect(merge, 0, 2); metro.connect(merge, 1, 3);
+    merge.connect(dest);
+  } else {
+    dest.channelCount = 2;
+    dest.channelInterpretation = 'speakers';
+    musicOut.connect(dest);
+    metroOut.connect(dest);
+  }
+}
+
+function drawOutChoice() {
+  const select = $('metroOut');
+  if (!select) return;
+  select.querySelector('option[value="quad"]').hidden = !quadReady();
+  select.value = outMode();
 }
 
 function saved() {
@@ -2489,6 +2569,23 @@ $('metro').addEventListener('click', () => {
   save();
 });
 $('countIn').addEventListener('click', () => { countIn = !countIn; pressed('countIn', countIn); save(); });
+$('metroOut').addEventListener('change', () => {
+  try { localStorage.setItem(OUT_KEY, $('metroOut').value); } catch (error) { /* */ }
+  audio();
+  const noQuad = $('metroOut').value === 'quad' && !quadReady();
+  routeOutputs();
+  drawOutChoice();
+  ctx.resume();
+  click(ctx.currentTime + 0.03, true);                   // сразу слышно, куда ушёл щелчок
+  if (noQuad) {
+    toast('У этого выхода нет 3-го и 4-го канала. Сделайте звуковую карту с 4+ выходами выходом по умолчанию в системе и обновите страницу', 7000);
+    return;
+  }
+  toast({ mix: 'Метроном — вместе с музыкой',
+    split: 'Метроном — в левом канале, музыка — в правом. Разведите их кабелем-разветвителем',
+    quad: 'Музыка — на выходах 1–2, метроном — на 3–4' }[outMode()]);
+});
+drawOutChoice();
 $('metroVol').addEventListener('input', () => {
   if (metroGain) metroGain.setVolume($('metroVol').value);
   $('metroVol').title = `Громкость метронома: ${$('metroVol').value}%`;

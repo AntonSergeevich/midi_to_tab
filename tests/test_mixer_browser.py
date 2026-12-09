@@ -405,3 +405,53 @@ def test_style_knobs_are_shown_for_the_genapi_engine(live_mixer, monkeypatch):
             assert visible("audioKnob") and visible("styleKnob") and not visible("melodyKnob")
         finally:
             browser.close()
+
+
+def test_metronome_can_go_to_its_own_output_for_in_ear_monitors(live_mixer):
+    """09.12, просьба владельца: на репетиции метроном -- в ушные мониторы,
+    музыка -- в зал. «Выход метронома»: вместе / левый канал (музыка в правый)
+    / выходы 3-4 звуковой карты. Проверяем, что щелчок и музыка правда
+    расходятся по каналам: тот же граф, отрисованный OfflineAudioContext."""
+    app_module, user, job, port = live_mixer
+    cookie_value = app_module.signer.dumps(user.id)
+    base_url = f"http://127.0.0.1:{port}"
+
+    with sync_playwright() as pw:
+        executable = _chromium_executable(pw)
+        try:
+            browser = pw.chromium.launch(executable_path=executable, args=["--no-sandbox"])
+        except Exception as error:
+            pytest.skip(f"браузер playwright не поднялся: {error}")
+        try:
+            context = browser.new_context(viewport={"width": 1280, "height": 800})
+            context.add_cookies([{"name": "uid", "value": cookie_value, "url": base_url}])
+            page = context.new_page()
+            errors = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.goto(f"{base_url}/studio/mix/{job.id}", wait_until="networkidle")
+            page.locator('.mx-row[data-i="0"]').wait_for(state="attached", timeout=8000)
+
+            render = """async (channels) => {
+              ctx = new OfflineAudioContext(channels, 3200, 32000);
+              master = ctx.createGain();
+              musicOut = master;
+              metroOut = ctx.createGain();
+              routeOutputs();
+              const tone = (node, value) => {
+                const s = ctx.createConstantSource(); s.offset.value = value; s.connect(node); s.start();
+              };
+              tone(master, 0.5);           // «музыка»
+              tone(metroOut, 0.25);        // «метроном»
+              const out = await ctx.startRendering();
+              return [...Array(out.numberOfChannels).keys()].map((c) => +out.getChannelData(c)[1000].toFixed(3));
+            }"""
+            page.select_option("#metroOut", "split")
+            assert page.evaluate("localStorage.getItem('naslux.metroOut')") == "split"
+            assert page.evaluate(render, 2) == [0.25, 0.5]               # левый -- щелчок, правый -- музыка
+            page.evaluate("localStorage.setItem('naslux.metroOut', 'quad')")
+            assert page.evaluate(render, 4) == [0.5, 0.5, 0.25, 0.25]    # 1-2 музыка, 3-4 метроном
+            page.evaluate("localStorage.setItem('naslux.metroOut', 'mix')")
+            assert page.evaluate(render, 2) == [0.75, 0.75]              # как раньше: всё вместе
+            assert errors == []
+        finally:
+            browser.close()

@@ -113,7 +113,7 @@
   // громче на слух, но выше 0 дБ не выходит и не хрипит, как перегруз.
   let curve = null;
 
-  function output(ctx, percent = 100) {
+  function output(ctx, percent = 100, dest = ctx.destination) {
     const drive = ctx.createGain();
     if (!curve) {
       curve = new Float32Array(4096);
@@ -125,7 +125,7 @@
     const soft = ctx.createWaveShaper();
     soft.curve = curve;
     const level = ctx.createGain();
-    drive.connect(soft).connect(level).connect(ctx.destination);
+    drive.connect(soft).connect(level).connect(dest);
     drive.setVolume = (value) => {
       const v = Math.max(0, Number(value) || 0) / 100;
       drive.gain.value = v > 1 ? 1 + (v - 1) * 3 : 1;
