@@ -182,6 +182,21 @@ CREATE INDEX IF NOT EXISTS jobs_user ON jobs(user_id, created_at);
 -- Почта уникальна на уровне базы: две учётные записи с одним адресом
 -- сделали бы восстановление пароля неоднозначным.
 CREATE UNIQUE INDEX IF NOT EXISTS users_email ON users(email) WHERE email IS NOT NULL;
+
+-- Программа NASLUX для Windows (desktop/): вход по одноразовому коду с
+-- сайта, дальше -- свой токен. В базе -- только хэши.
+CREATE TABLE IF NOT EXISTS app_codes (
+    code_hash    TEXT PRIMARY KEY,
+    user_id      TEXT NOT NULL,
+    expires_at   REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS app_tokens (
+    token_hash   TEXT PRIMARY KEY,
+    user_id      TEXT NOT NULL,
+    name         TEXT NOT NULL DEFAULT '',
+    created_at   REAL NOT NULL,
+    used_at      REAL
+);
 """
 
 
@@ -751,6 +766,48 @@ class Storage:
                 "SELECT user_id FROM resets WHERE token_hash = ?", (token_hash,)
             ).fetchone()
             return row["user_id"] if row else None
+
+    # ------------------------------------------- программа для Windows
+
+    def create_app_code(self, user_id: str, code_hash: str, expires_at: float) -> None:
+        with self._connect() as conn:
+            conn.execute("DELETE FROM app_codes WHERE user_id = ? OR expires_at < ?", (user_id, time.time()))
+            conn.execute("INSERT OR REPLACE INTO app_codes (code_hash, user_id, expires_at) VALUES (?, ?, ?)",
+                         (code_hash, user_id, expires_at))
+
+    def consume_app_code(self, code_hash: str) -> str | None:
+        """Код одноразовый: гасится тем же запросом, что проверяется."""
+        with self._connect() as conn:
+            row = conn.execute("SELECT user_id FROM app_codes WHERE code_hash = ? AND expires_at > ?",
+                               (code_hash, time.time())).fetchone()
+            if not row or not conn.execute("DELETE FROM app_codes WHERE code_hash = ?", (code_hash,)).rowcount:
+                return None
+            return row["user_id"]
+
+    def add_app_token(self, user_id: str, token_hash: str, name: str) -> None:
+        with self._connect() as conn:
+            conn.execute("INSERT INTO app_tokens (token_hash, user_id, name, created_at) VALUES (?, ?, ?, ?)",
+                         (token_hash, user_id, name[:60], time.time()))
+
+    def app_token_user(self, token_hash: str) -> str | None:
+        with self._connect() as conn:
+            row = conn.execute("SELECT user_id, used_at FROM app_tokens WHERE token_hash = ?",
+                               (token_hash,)).fetchone()
+            if not row:
+                return None
+            if not row["used_at"] or time.time() - row["used_at"] > 600:      # не писать на каждый файл
+                conn.execute("UPDATE app_tokens SET used_at = ? WHERE token_hash = ?", (time.time(), token_hash))
+            return row["user_id"]
+
+    def app_tokens(self, user_id: str) -> list[dict]:
+        with self._connect() as conn:
+            rows = conn.execute("SELECT name, created_at, used_at FROM app_tokens WHERE user_id = ?"
+                                " ORDER BY created_at DESC", (user_id,)).fetchall()
+        return [dict(r) for r in rows]
+
+    def drop_app_tokens(self, user_id: str) -> int:
+        with self._connect() as conn:
+            return conn.execute("DELETE FROM app_tokens WHERE user_id = ?", (user_id,)).rowcount
 
     def purge_resets(self, user_id: str) -> None:
         """Погасить все прежние коды -- например, после смены пароля."""

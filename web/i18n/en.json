@@ -1,4 +1,13 @@
 {
+ "Программа для Windows": "Windows app",
+ "Мультитрек для репетиций и концертов: берёт ваши треки и дорожки отсюда, дальше играет без интернета. Нажмите кнопку и введите код в программе.": "A multitrack for rehearsals and gigs: it takes your tracks and stems from here, then plays without internet. Press the button and enter the code in the app.",
+ "Подключить программу": "Connect the app",
+ "Отключить все программы": "Disconnect all apps",
+ "Код:": "Code:",
+ "— введите его в программе за 10 минут.": "— enter it in the app within 10 minutes.",
+ "Подключено программ:": "Apps connected:",
+ "Отключено программ:": "Apps disconnected:",
+ "Отключить все программы? В каждой придётся снова ввести код.": "Disconnect all apps? Each will need a new code.",
  "Дорожки из Студии": "Stems from the Studio",
  "Дорожки из Студии…": "Stems from the Studio…",
  "Дорожки, которые уже сделаны в Студии: 12 дорожек, минус и голос — любой версии и любого трека": "Stems already made in the Studio: 12 stems, backing track and vocals — of any version and any track",

@@ -229,7 +229,26 @@ forgot_limiter = auth.AttemptLimiter(max_attempts=3, window=3600)
 
 # ------------------------------------------------------------- пользователь
 
+# Программа NASLUX для Windows (desktop/) входит своим токеном, а не кукой --
+# и только туда, где она что-то читает: список треков, файлы, доли и темп.
+# Платить, менять аккаунт и удалять токеном нельзя.
+APP_TOKEN_PATHS = re.compile(r"^/api/(app/library|studio/file/[^/]+/[^/]+|studio/[^/]+/analysis)$")
+
+
+def _app_token_user(request: Request) -> str | None:
+    header = request.headers.get("authorization", "")
+    if not header.lower().startswith("bearer nx_") or request.method != "GET" \
+            or not APP_TOKEN_PATHS.match(request.url.path):
+        return None
+    return storage.app_token_user(hashlib.sha256(header[7:].strip().encode()).hexdigest())
+
+
 def current_user(request: Request):
+    app_user = _app_token_user(request)
+    if app_user:
+        user = storage.user(app_user)
+        if user:
+            return user
     raw = request.cookies.get("uid")
     user_id = None
     if raw:
@@ -2049,6 +2068,83 @@ def _studio_job_payload(job) -> dict:
         "expired": job.status == "done" and not files and not result.get("midi"),
         "expiresAt": _studio_expires(job) if files else None,
     }
+
+
+# ------------------------------------------------ программа для Windows
+
+APP_CODE_SECONDS = 600
+APP_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"     # без 0/O и 1/I: код читают глазами
+
+
+@app.post("/api/app/code")
+def api_app_code(request: Request):
+    """«Подключить программу» в аккаунте: одноразовый код на 10 минут."""
+    user = current_user(request)
+    if not user.registered:
+        raise HTTPException(401, "Войдите в аккаунт — программа подключается к нему")
+    code = "".join(secrets.choice(APP_CODE_ALPHABET) for _ in range(8))
+    storage.create_app_code(user.id, hashlib.sha256(code.encode()).hexdigest(), time.time() + APP_CODE_SECONDS)
+    return {"code": f"{code[:4]}-{code[4:]}", "seconds": APP_CODE_SECONDS,
+            "devices": len(storage.app_tokens(user.id))}
+
+
+@app.post("/api/app/login")
+def api_app_login(code: str = Form(...), name: str = Form("Windows")):
+    """Программа меняет код на свой токен (живёт, пока его не отзовут)."""
+    clean = re.sub(r"[^A-Z0-9]", "", code.upper())
+    user_id = storage.consume_app_code(hashlib.sha256(clean.encode()).hexdigest()) if len(clean) == 8 else None
+    if not user_id:
+        raise HTTPException(400, "Код не подошёл или устарел — получите новый на сайте: Аккаунт → «Подключить программу»")
+    token = "nx_" + secrets.token_urlsafe(32)
+    storage.add_app_token(user_id, hashlib.sha256(token.encode()).hexdigest(), name.strip() or "Windows")
+    user = storage.user(user_id)
+    return {"token": token, "email": (user.email if user else "") or ""}
+
+
+@app.post("/api/app/revoke")
+def api_app_revoke(request: Request):
+    """Отключить все программы (потеряли ноутбук и т. п.)."""
+    user = current_user(request)
+    return {"removed": storage.drop_app_tokens(user.id)}
+
+
+@app.get("/api/app/library")
+def api_app_library(request: Request):
+    """Треки для программы: версии, разделения на дорожки (12 дорожек,
+    минус и голос, партии) и свои дорожки. Только то, чьи файлы ещё есть."""
+    user = current_user(request)
+    if not _app_token_user(request):
+        raise HTTPException(401, "Программа не подключена — введите код с сайта")
+    jobs = [j for j in storage.studio_jobs(user.id) if j.status == "done"]
+    kids: dict[str, list] = {}
+    for j in jobs:
+        settings = j.settings or {}
+        if settings.get("mode") == "stems" and settings.get("from"):
+            kids.setdefault(settings["from"], []).append(j)
+    songs = []
+    for j in jobs:
+        settings = j.settings or {}
+        if settings.get("mode") in ("stems", "voice", "shift") + HIDDEN_MODES:
+            continue
+        view = _studio_job_payload(j)
+        if not view["files"]:
+            continue
+        sets = []
+        for k in sorted(kids.get(j.id, []), key=lambda x: x.created_at, reverse=True):
+            kv = _studio_job_payload(k)
+            if kv["files"]:
+                sets.append({"id": k.id, "version": kv["sourceFile"], "parts": kv["parts"] or "stems",
+                             "at": k.created_at,
+                             "files": [{"name": f["name"], "label": f.get("label") or f["name"], "url": f["url"]}
+                                       for f in kv["files"]]})
+        songs.append({"id": j.id, "title": Path(j.filename).stem, "at": j.created_at, "fav": bool(j.favorite),
+                      "bpm": view["bpm"], "key": view["key"],
+                      "versions": [{"name": f["name"], "label": f.get("label") or f["name"], "url": f["url"],
+                                    "seconds": f.get("seconds") or 0} for f in view["files"]],
+                      "stems": sets,
+                      "extras": [{"name": x["name"], "label": x.get("label") or x["name"], "url": x["url"],
+                                  "for": x.get("for", "")} for x in view["extras"]]})
+    return {"songs": songs, "email": user.email or ""}
 
 
 HIDDEN_MODES = ("wav", "karaoke")   # служебные задачи: результат -- у версии трека-родителя

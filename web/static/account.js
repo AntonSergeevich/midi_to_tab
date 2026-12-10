@@ -66,6 +66,7 @@ async function boot() {
     const status = me.unlimited ? 'Безлимитный доступ'
       : me.subscribed ? `Подписка до ${new Date(me.paidUntil * 1000).toLocaleDateString('ru-RU')}` : '';
     $('plan').textContent = [status, money(me)].filter(Boolean).join(' · ');
+    $('desktop').style.display = '';
   }
   if (!me.mailReady) {
     $('showForgot').title = 'Отправка писем на сервере не настроена';
@@ -345,3 +346,19 @@ async function loadInvites(me) {
   };
   draw();
 }
+
+// Программа для Windows (desktop/): одноразовый код на 10 минут
+$('appCode').addEventListener('click', async () => {
+  try {
+    const data = await post('/api/app/code', {});
+    $('appCodeBox').hidden = false;
+    $('appCodeBox').innerHTML = `Код: <b data-noi18n>${data.code}</b> — введите его в программе за 10 минут.`;
+    $('appRevoke').hidden = false;
+    if (data.devices) $('appDevices').textContent = `Подключено программ: ${data.devices}`;
+  } catch (error) { fail('appCodeBox', error); $('appCodeBox').hidden = false; }
+});
+$('appRevoke').addEventListener('click', async () => {
+  if (!confirm((window.__t || String)('Отключить все программы? В каждой придётся снова ввести код.'))) return;
+  const data = await post('/api/app/revoke', {}).catch(() => ({ removed: 0 }));
+  $('appDevices').textContent = `Отключено программ: ${data.removed}`;
+});

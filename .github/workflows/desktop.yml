@@ -1,0 +1,31 @@
+# Программа NASLUX Stage для Windows (desktop/): сборка .exe и проверка звука.
+# Готовый файл -- в «Artifacts» запуска: Actions → Desktop → последний запуск.
+name: Desktop
+
+on:
+  push:
+    paths: ["desktop/**", ".github/workflows/desktop.yml"]
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S desktop -B build -G "Visual Studio 17 2022" -A x64 -DNASLUX_TESTS=ON
+      - name: Build
+        run: cmake --build build --config Release --parallel
+      - name: Engine tests
+        run: '& "build/NasluxStageTests_artefacts/Release/NasluxStageTests.exe"'
+      - name: Pack
+        run: |
+          New-Item -ItemType Directory -Force out | Out-Null
+          Copy-Item "build/NasluxStage_artefacts/Release/NASLUX Stage.exe" out/
+          Copy-Item desktop/README.md out/README.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NASLUX-Stage-windows
+          path: out/
+          retention-days: 30
