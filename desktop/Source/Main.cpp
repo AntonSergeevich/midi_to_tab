@@ -21,8 +21,15 @@ public:
             setUsingNativeTitleBar (true);
             setContentOwned (new MainComponent(), true);
             setResizable (true, true);
-            setResizeLimits (900, 560, 10000, 10000);
-            centreWithSize (getWidth(), getHeight());
+            setResizeLimits (1000, 620, 10000, 10000);
+            // ноутбук 1366×768 -- окно по экрану, а не больше него
+            if (auto* d = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay())
+            {
+                auto area = d->userArea;
+                centreWithSize (juce::jmin (getWidth(), area.getWidth() - 20), juce::jmin (getHeight(), area.getHeight() - 40));
+            }
+            else
+                centreWithSize (getWidth(), getHeight());
             setVisible (true);
         }
         void closeButtonPressed() override { JUCEApplication::getInstance()->systemRequestedQuit(); }

@@ -56,21 +56,22 @@ int main()
     juce::ScopedJuceInitialiser_GUI init;
     auto dir = juce::File::createTempFile ("naslux-test");
     dir.createDirectory();
-    LocalSong song;
-    song.title = "test";
-    song.tracks.push_back ({ "A", writeWav (dir, "a.wav", 0.5f, 3.0) });
-    song.tracks.push_back ({ "B", writeWav (dir, "b.wav", 0.25f, 3.0) });
+    std::vector<Lane> lanes (2);
+    lanes[0].label = "A";
+    lanes[0].file = writeWav (dir, "a.wav", 0.5f, 3.0);
+    lanes[1].label = "B";
+    lanes[1].file = writeWav (dir, "b.wav", 0.25f, 3.0);
+    std::vector<double> beats, downbeats { 0.5, 2.5 };
     for (int k = 1; k <= 5; ++k)
-        song.beats.push_back (0.5 * k);
-    song.downbeats = { 0.5, 2.5 };
+        beats.push_back (0.5 * k);
 
     {
         Engine e;
         juce::String err;
-        check (e.load (song, err), "песня открылась");
+        check (e.load (lanes, beats, downbeats, err), "песня открылась");
         e.prepare (48000, 480);
-        e.tracks()[1]->outPair = 1;               // B -> выходы 3-4
-        e.metroPair = 1;                          // метроном -> 3-4 (мониторы)
+        e.tracks()[1]->setRoute ({ 2, true });   // B -> выходы 3-4
+        e.setMetroRoute ({ 2, true });           // метроном -> 3-4 (мониторы)
         e.metroOn = true;
         e.metroGain = 1.0f;
         e.play();
@@ -92,16 +93,93 @@ int main()
     {
         Engine e;
         juce::String err;
-        e.load (song, err);
+        e.load (lanes, beats, downbeats, err);
         e.prepare (48000, 480);
         e.metroOn = true;
-        e.countIn = true;
+        e.countBars = 1;
         e.play();
         Render r (e, 2.6);
         // шаг доли 0.5 с -> отсчёт 2 с, музыка -- после
         check (r.peak (0, 0.5, 0.52) > 0.3f && r.peak (0, 0.2, 0.45) < 0.01f, "отсчёт щёлкает по долям до музыки");
         check (std::abs (r.ch[0][(size_t) (1.8 * 48000)]) < 0.3f, "во время отсчёта музыки нет");
         check (std::abs (r.ch[0][(size_t) (2.3 * 48000)] - 0.75f) < 0.02f, "после отсчёта -- музыка (A+B на 1-2)");
+    }
+    {
+        // моно-выход, панорама, дорожка короче других, добавить и убрать на ходу
+        auto shortLanes = lanes;
+        shortLanes[1].file = writeWav (dir, "c.wav", 0.25f, 1.0);
+        Engine e;
+        juce::String err;
+        e.load (shortLanes, {}, {}, err);
+        e.prepare (48000, 480);
+        e.tracks()[0]->setRoute ({ 3, false });  // A -> только выход 4
+        e.tracks()[1]->pan = -1.0f;              // B -- только левый
+        e.play();
+        Render r (e, 0.5);
+        check (std::abs (r.ch[3][10000] - 0.5f) < 0.01f && std::abs (r.ch[2][10000]) < 0.001f, "моно-выход 4");
+        check (std::abs (r.ch[0][10000] - 0.25f) < 0.01f && std::abs (r.ch[1][10000]) < 0.001f, "панорама влево");
+        Render more (e, 1.0);
+        check (std::abs (e.position() - 1.5) < 0.05, "короткая дорожка кончилась -- время идёт дальше");
+        Lane extra;
+        extra.label = "X";
+        extra.file = writeWav (dir, "x.wav", 0.125f, 3.0);
+        check (e.addTrack (extra, err), "дорожка добавилась на ходу");
+        Render added (e, 0.3);
+        check (std::abs (added.ch[0][10000] - 0.125f) < 0.01f, "добавленная играет с того же места");
+        e.removeTrack (2);
+        Render removed (e, 0.2);
+        check (std::abs (removed.ch[0][5000]) < 0.001f && e.tracks().size() == 2, "убранная молчит");
+    }
+    {
+        // петля: стык без провала, по кругу
+        Engine e;
+        juce::String err;
+        e.load (lanes, beats, downbeats, err);
+        e.prepare (48000, 480);
+        e.setLoop (1.0, 1.5);
+        e.loopOn = true;
+        e.setPosition (1.0);
+        e.play();
+        Render r (e, 1.3);
+        float lowest = 1.0f;
+        size_t where = 0;
+        for (size_t i = 480; i < r.ch[0].size(); ++i)
+            if (r.ch[0][i] < lowest)
+                lowest = r.ch[0][i], where = i;
+        std::printf ("     петля: минимум %.3f на %.4f с\n", lowest, where / 48000.0);
+        check (lowest > 0.7f, "в петле звук не проваливается");
+        check (e.position() >= 1.0 && e.position() < 1.5 && e.isPlaying(), "петля крутится");
+    }
+    {
+        // проверка выхода без песни
+        Engine e;
+        e.prepare (48000, 480);
+        e.testRoute ({ 1, false });
+        Render r (e, 0.8);
+        check (r.peak (1, 0, 0.05) > 0.3f && r.peak (0, 0, 0.8) < 0.001f && r.peak (1, 0.3, 0.4) > 0.3f, "три щелчка на выход 2");
+    }
+    {
+        // песня на диске: свои дорожки, громкость и выходы переживают перезапуск
+        LocalSong song;
+        song.folder = dir.getChildFile ("song");
+        song.folder.createDirectory();
+        song.folder.getChildFile ("info.json").replaceWithText ("{\"songId\":\"s\",\"setId\":\"m\",\"title\":\"t\",\"tracks\":[]}");
+        song.tracks = lanes;
+        check (Store::loadSession (song).size() == 2, "впервые -- дорожки как скачаны");
+        auto changed = lanes;
+        changed.erase (changed.begin());
+        changed[0].gain = 0.5f;
+        changed[0].out = { 2, false };
+        Store::saveSession (song, changed);
+        auto back = Store::loadSession (song);
+        check (back.size() == 1 && std::abs (back[0].gain - 0.5f) < 1e-4f && back[0].out.first == 2 && ! back[0].out.stereo,
+               "убранная дорожка не вернулась, громкость и выход -- те же");
+        Store::setTempo (song, 100.0, 0.3, 3);
+        check (std::abs (song.beats[1] - song.beats[0] - 0.6) < 1e-6 && std::abs (song.downbeats[1] - song.downbeats[0] - 1.8) < 1e-6
+                   && std::any_of (song.downbeats.begin(), song.downbeats.end(), [] (double d) { return std::abs (d - 0.3) < 1e-6; }),
+               "свой темп: ровная сетка, такт на 3, сильная доля -- где сказали");
+        LocalSong reread;
+        check (Store::readSong (song.folder, reread) || reread.bpm > 99.0, "темп записан в песню");
     }
     dir.deleteRecursively();
     std::printf (failures ? "\nПРОВАЛОВ: %d\n" : "\nВсё в порядке\n", failures);

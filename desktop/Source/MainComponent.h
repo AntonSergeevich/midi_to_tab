@@ -1,14 +1,17 @@
 #pragma once
+#include <optional>
 #include <juce_gui_extra/juce_gui_extra.h>
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "Api.h"
+#include "Board.h"
 #include "Engine.h"
+#include "Library.h"
 #include "Store.h"
+#include "Ui.h"
 
-// Окно: слева -- песни (на компьютере и на сайте), справа -- мультитрек
-// выбранной: громкость, M/S, выход для каждой дорожки и метроном.
+// Окно: слева -- песни и сет-лист, сверху -- транспорт (играть, петля,
+// такт, аккорд сейчас и следующий) и метроном, ниже -- мультитрек.
 class MainComponent : public juce::Component,
-                      private juce::ListBoxModel,
                       private juce::Timer,
                       private juce::ChangeListener
 {
@@ -21,56 +24,74 @@ public:
     bool keyPressed (const juce::KeyPress&) override;
 
 private:
-    struct Row
-    {
-        juce::String key, title, setLabel;
-        bool local = false, remote = false;
-        LocalSong song;
-        RemoteItem item;
-        float progress = -1.0f;                   // >= 0 -- качается
-    };
-
-    class TrackRow;
-
+    ui::Look look;
     Store store;
     Api api;
     Engine engine;
     juce::ApplicationProperties props;
     juce::ThreadPool pool { 1 };
-    std::vector<Row> rows;
-    juce::String current;                         // ключ открытой песни
-    std::vector<std::unique_ptr<TrackRow>> trackRows;
-    bool dragging = false;
+    juce::TooltipWindow tips { this, 600 };
 
-    juce::Label title, status, songTitle, timeLabel;
-    juce::TextButton connectBtn, syncBtn, audioBtn, getBtn, removeBtn, playBtn;
-    juce::ToggleButton metroBtn, countBtn;
-    juce::Slider metroVol, posSlider;
-    juce::ComboBox metroOut;
-    juce::ListBox songList { "songs", this };
-    juce::Viewport trackView;
-    juce::Component trackHolder;
+    Library library;
+    Board board { engine };
+    LocalSong song;                              // открытая песня
+    juce::String current;                        // её ключ (songId/setId)
+    bool sessionDirty = false;
+    std::unique_ptr<juce::FileChooser> chooser;
 
-    // ListBoxModel
-    int getNumRows() override { return (int) rows.size(); }
-    void paintListBoxItem (int row, juce::Graphics&, int w, int h, bool selected) override;
-    void listBoxItemDoubleClicked (int row, const juce::MouseEvent&) override;
-    void selectedRowsChanged (int) override;
+    // убранная дорожка -- вернуть одной кнопкой
+    std::optional<Lane> undoLane;
+    int undoIndex = 0;
+
+    // верх
+    juce::Label logo, songTitle, setPos;
+    juce::TextButton accountBtn, audioBtn, hideLibBtn;
+    // транспорт
+    juce::TextButton toStartBtn, playBtn, stopBtn, loopBtn, tempoBtn, prevBtn, nextBtn;
+    juce::Label timeLabel, barLabel, chordNow, chordNext;
+    juce::Slider masterVol;
+    // метроном
+    juce::TextButton metroBtn, accentBtn;
+    juce::ComboBox countBox, soundBox, metroOut;
+    juce::Slider metroVol;
+    juce::Label metroLabel, masterLabel;
+    // низ
+    juce::Label status;
+    juce::TextButton undoBtn;
+    bool libraryShown = true;
 
     void timerCallback() override;
     void changeListenerCallback (juce::ChangeBroadcaster*) override;
 
     void say (const juce::String& text, bool bad = false);
-    void rebuildRows();
+    void rebuildLibrary();
     void connect();
     void sync();
-    void download (int row, bool openAfter);
-    void open (int row);
-    void removeLocal (int row);
-    void removeConfirmed (const juce::String& key, const LocalSong& song);
+    void download (const juce::String& id, bool openAfter);
+    void open (const juce::String& id);
+    void removeLocal (const juce::String& id);
+    void removeConfirmed (const juce::String& id);
+    void addToSetlist (const juce::String& id);
+    void stepSetlist (int delta);
+    void ownFiles();
+
+    void addLaneMenu();
+    void addLanes (const std::vector<Lane>& lanes);
+    void addFiles();
+    void removeLane (int index);
+    void restoreLane();
+    void resetLanes();
+    void saveSession();
+
     void togglePlay();
+    void stopToStart();
+    void jumpBars (int delta);
+    void toggleLoop();
+    void showTempo();
     void showAudioSettings();
+    void ensureAllOutputs();
     void refreshOutputs();
-    void saveOuts();
+    void updateTitle();
+    int libraryWidth() const { return juce::jlimit (250, 340, (getWidth() - 24) * 28 / 100); }
     juce::PropertiesFile& settings() { return *props.getUserSettings(); }
 };
