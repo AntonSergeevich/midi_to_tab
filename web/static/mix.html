@@ -123,6 +123,21 @@
     </div>
   </div>
 
+  <!-- Дорожки из Студии: готовые разделения (12 дорожек, минус и голос) -- в
+       мультитрек без скачивания и повторной загрузки -->
+  <div class="mx-sheet" id="studioSheet" hidden>
+    <div class="mx-sheet-box" role="dialog" aria-modal="true" aria-labelledby="studioTitle">
+      <h3 id="studioTitle">Дорожки из Студии</h3>
+      <p class="muted mx-studio-hint">Отметьте нужные — каждая ляжет на свою дорожку с начала песни.</p>
+      <div id="studioSets" class="mx-studio-sets"></div>
+      <div class="mx-sheet-actions">
+        <span class="spacer"></span>
+        <button type="button" id="studioCancel">Отмена</button>
+        <button type="button" class="primary" id="studioOk" disabled>Добавить</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Запись голоса: микрофон, уровень, обработка дубля -->
   <div class="mx-sheet" id="recSheet" hidden>
     <div class="mx-sheet-box" role="dialog" aria-modal="true" aria-labelledby="recTitle">
@@ -239,7 +254,9 @@
          title="Добавить пустую дорожку: загрузить в неё файл, записать голос или перетащить кусок с другой дорожки">
       <div class="mx-ctrl"><span class="mx-addrow-plus" aria-hidden="true">＋</span><b>Добавить дорожку</b></div>
       <div class="mx-lane"><span>Нажмите — появится пустая дорожка. Или бросьте сюда аудиофайлы — каждый на свою дорожку</span>
-        <button type="button" class="mx-addrow-files" id="addFiles">Загрузить файлы…</button></div>
+        <button type="button" class="mx-addrow-files" id="addFiles">Загрузить файлы…</button>
+        <button type="button" class="mx-addrow-files" id="addStudio"
+          title="Дорожки, которые уже сделаны в Студии: 12 дорожек, минус и голос — любой версии и любого трека">Дорожки из Студии…</button></div>
     </div>
     <div class="mx-playhead" id="playhead"></div>
     <!-- Прицел: где начнётся выделение -- линия через все дорожки и точное время -->

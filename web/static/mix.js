@@ -104,6 +104,7 @@ let zoom = 1;
 let viewStart = 0;
 const viewLen = () => (duration || 1) / zoom;
 const toX = (sec, w) => ((sec - viewStart) / viewLen()) * w;
+let linked = [];           // дорожки из других разделений Студии ({name, url}) -- помнятся в браузере
 let hidden = new Set();   // убранные дорожки (по названию) -- помнятся в браузере
 let base = null;          // набор дорожек для сдвига: {id, file ('*' -- все партии)}
 let shifted = null;       // открытая сдвинутая версия (задача «Темп и тональность»)
@@ -236,7 +237,7 @@ function save() {
   try {
     localStorage.setItem(STORE, JSON.stringify({
       metro: metroOn, countIn, metroVol: $('metroVol').value, hidden: [...hidden],
-      metroMode: $('metroMode').value, trackHeight, lanes: layout(), rulerMode,
+      metroMode: $('metroMode').value, trackHeight, lanes: layout(), rulerMode, linked,
       mixing: { on: mixing.on, style: mixing.style, roles: mixing.roles },
     }));
   } catch (error) { /* приватный режим -- просто без памяти */ }
@@ -248,6 +249,9 @@ function save() {
 }
 
 const keyOf = (url, name) => (url ? decodeURIComponent(url.split('?')[0].split('/').pop()) : '') || name;
+// Дорожка из другого разделения: имена файлов там те же (vocal.mp3), поэтому
+// ключ -- с номером работы
+const linkKey = (url) => `link:${decodeURIComponent(url.split('?')[0].split('/').slice(-2).join('/'))}`;
 const clipStart = (c) => c.offset + c.trimStart;
 const clipEnd = (c) => c.offset + c.trimEnd;
 function updateDuration() {
@@ -527,6 +531,14 @@ async function init() {
       list.push({ name, url: x.url, extra: x.name });
     });
   }
+  // Дорожки, добавленные кнопкой «Дорожки из Студии» (10.12): их файлы -- в
+  // других разделениях, грузим вместе с остальными
+  if (!shifted) {
+    const remembered = saved().linked;
+    linked = Array.isArray(remembered) ? remembered.filter((x) => x && typeof x.url === 'string'
+      && /^\/api\/studio\/file\//.test(x.url) && !list.some((item) => item.url === x.url)) : [];
+    linked.forEach((x) => list.push({ name: String(x.name || 'Дорожка').slice(0, 60), url: x.url, key: linkKey(x.url) }));
+  }
   $('sub').textContent = stems
     ? `${list.length} ${window.NASLUX_LANG === 'en' ? (list.length === 1 ? 'track' : 'tracks')
       : plural(list.length, 'дорожка', 'дорожки', 'дорожек')}${job.mode === 'stems' ? '' : ` · ${version.label}`}`
@@ -587,7 +599,7 @@ async function loadTracks(list) {
   // Убранные дорожки («×») не грузим вовсе -- и память, и трафик (если
   // только их кусков не скопировали на другие дорожки)
   hidden = new Set(memory.hidden || []);
-  list.forEach((item) => { item.key = keyOf(item.url, item.name); });
+  list.forEach((item) => { item.key = item.key || keyOf(item.url, item.name); });
   const lanes = Array.isArray(memory.lanes) ? memory.lanes : null;
   const needed = new Set((lanes || []).flatMap((l) => (l.clips || []).map((c) => c.src)));
   const kept = list.filter((item) => needed.has(item.key) || (!hidden.has(item.key) && !hidden.has(item.name)));
@@ -2517,6 +2529,8 @@ document.addEventListener('click', (e) => {
       $('undoBtn').disabled = true;
       fetch(`/api/studio/${jobId}/extra/${doomed.extra}`, { method: 'DELETE' })
         .then((r) => toast(r.ok ? 'Дорожка удалена' : 'Не получилось удалить дорожку на сервере'));
+    } else if (doomed.url && linked.some((x) => x.url === doomed.url) && !used(doomed.key)) {
+      linked = linked.filter((x) => x.url !== doomed.url);   // добавленную из Студии -- просто убрать
     } else if (doomed.url && !doomed.extra && !used(doomed.key)) {
       hidden.add(doomed.key);
       showHidden();
@@ -2723,6 +2737,98 @@ const addLane = () => {
 $('addTrack').addEventListener('click', addLane);
 $('addTrack').addEventListener('keydown', (e) => {
   if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); addLane(); }
+});
+
+// «Дорожки из Студии» (владелец, 10.12: «сделал 12 дорожек -- а в мультитрек
+// их добавить можно только скачав и загрузив заново»). Все готовые разделения
+// пользователя: этого трека -- сверху, потом остальные. Отмеченные дорожки
+// ложатся каждая на свою новую дорожку с начала, файлы не копируются.
+function studioSets() {
+  const ownerOf = (c) => info.jobs.find((x) => x.id === c.from);
+  const sets = info.jobs.filter((c) => c.mode === 'stems' && c.status === 'done' && (c.files || []).length
+    && !c.shift && c.id !== jobId);
+  const here = (c) => (c.from === jobId ? 2 : 0) + (c.from === jobId && (!c.sourceFile || c.sourceFile === file) ? 1 : 0);
+  return sets.sort((a, b) => here(b) - here(a) || b.at - a.at).slice(0, 20).map((c) => {
+    const owner = ownerOf(c);
+    const version = owner && (owner.files || []).find((f) => f.name === c.sourceFile);
+    return { id: c.id, title: owner ? owner.name : c.name,
+      what: `${c.parts === 'minus' ? 'минус и голос' : `${c.files.length} ${plural(c.files.length, 'дорожка', 'дорожки', 'дорожек')}`}`
+        + `${version && owner.files.length > 1 ? ` · ${version.label}` : ''}${c.from === jobId ? ' · этот трек' : ''}`,
+      files: c.files.map((f) => ({ name: f.label, url: f.url })) };
+  });
+}
+
+let studioPicked = new Map();
+function openStudioSheet() {
+  const present = new Set(tracks.flatMap((t) => t.clips.map((c) => c.src.url)));
+  const sets = studioSets();
+  studioPicked = new Map();
+  $('studioSets').innerHTML = sets.length ? sets.map((set) => `<div class="mx-studio-set">
+      <div class="mx-studio-head"><b data-noi18n>${esc(set.title)}</b><small>${esc(set.what)}</small>
+        <button type="button" data-studioall="${set.id}">Отметить все</button></div>
+      <div class="mx-chips">${set.files.map((f) => `<button type="button" data-studiourl="${esc(f.url)}"
+        data-studioname="${esc(f.name)}" data-studioset="${set.id}" aria-pressed="false"
+        ${present.has(f.url) ? 'disabled title="Уже в мультитреке"' : ''}>${esc(f.name)}</button>`).join('')}</div>
+    </div>`).join('')
+    : '<p class="muted">Готовых дорожек пока нет. Разделите трек в Студии («⋯ → Разделить на 12 дорожек» или '
+      + '«Минус и голос») — и они появятся здесь.</p>';
+  $('studioOk').disabled = true;
+  $('studioSheet').hidden = false;
+}
+function studioCount() {
+  const n = studioPicked.size;
+  $('studioOk').disabled = !n;
+  $('studioOk').textContent = n ? `Добавить ${n}` : 'Добавить';
+}
+$('studioSets').addEventListener('click', (e) => {
+  const all = e.target.closest('[data-studioall]');
+  const chips = all ? [...$('studioSets').querySelectorAll(`[data-studioset="${all.dataset.studioall}"]:not(:disabled)`)]
+    : [e.target.closest('[data-studiourl]:not(:disabled)')].filter(Boolean);
+  if (!chips.length) return;
+  const on = all ? chips.some((b) => b.getAttribute('aria-pressed') !== 'true') : chips[0].getAttribute('aria-pressed') !== 'true';
+  chips.forEach((b) => {
+    b.setAttribute('aria-pressed', String(on));
+    if (on) studioPicked.set(b.dataset.studiourl, b.dataset.studioname); else studioPicked.delete(b.dataset.studiourl);
+  });
+  studioCount();
+});
+$('studioCancel').addEventListener('click', () => { $('studioSheet').hidden = true; });
+$('studioSheet').addEventListener('click', (e) => { if (e.target === $('studioSheet')) $('studioSheet').hidden = true; });
+$('addStudio').addEventListener('click', (e) => {
+  e.stopPropagation();                 // не добавлять пустую дорожку
+  openStudioSheet();
+});
+$('studioOk').addEventListener('click', async () => {
+  const chosen = [...studioPicked.entries()];
+  $('studioSheet').hidden = true;
+  if (!chosen.length) return;
+  audio();
+  remember();
+  let done = 0;
+  toast(`Загружаем ${chosen.length} ${plural(chosen.length, 'дорожку', 'дорожки', 'дорожек')}…`, 8000);
+  for (const [url, label] of chosen) {
+    let name = label;
+    while (tracks.some((t) => t.name === name)) name += ' ·';
+    const key = linkKey(url);
+    try {
+      if (!files.has(key)) {
+        const data = await audioBytes(url);
+        addSource(key, url, name, await ctx.decodeAudioData(data));
+      }
+    } catch (error) { continue; }
+    const lane = makeLane(name, { key, url });
+    lane.clips = [makeClip(files.get(key))];
+    tracks.push(lane);
+    linked = [...linked.filter((x) => x.url !== url), { name, url }];
+    done++;
+  }
+  keepOffline();
+  updateDuration();
+  render();
+  save();
+  if (playing) startAt(position());
+  toast(done === chosen.length ? `Готово: ${done} ${plural(done, 'дорожка', 'дорожки', 'дорожек')} в мультитреке`
+    : `Добавлено ${done} из ${chosen.length} — остальные не загрузились, попробуйте ещё раз`);
 });
 
 // Куда лягут выбранные файлы: на выбранную дорожку (первый) или каждый -- на новую

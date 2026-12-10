@@ -1490,6 +1490,17 @@ header.top > nav.topnav {
 .mx-addrow-files { flex: none; height: 32px; padding: 0 14px; border-radius: 999px; border: 1px solid rgba(217,154,78,.5);
   background: transparent; color: var(--accent, #d99a4e); font: inherit; font-size: 13px; cursor: pointer; }
 @media (hover: hover) { .mx-addrow-files:hover { background: rgba(217,154,78,.16); } }
+.mx-studio-hint { margin: -4px 0 10px; font-size: 13px; }
+.mx-studio-sets { max-height: min(60vh, 520px); overflow-y: auto; display: grid; gap: 14px; }
+.mx-studio-set { border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; }
+.mx-studio-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 8px; }
+.mx-studio-head b { font-size: 14px; }
+.mx-studio-head small { color: var(--muted); font-size: 12px; flex: 1; }
+.mx-studio-head button { border: 0; background: none; color: var(--accent); font-size: 12.5px; cursor: pointer; padding: 0; }
+.mx-studio-set .mx-chips button { min-height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--border);
+  background: var(--panel-hi); color: var(--text); font-size: 13px; cursor: pointer; }
+.mx-studio-set .mx-chips button[aria-pressed="true"] { border-color: var(--accent); background: rgba(217,154,78,.18); color: var(--accent); }
+.mx-studio-set .mx-chips button:disabled { opacity: .45; cursor: default; }
 .mx-addrow-plus { width: 26px; height: 26px; border-radius: 50%; display: inline-grid; place-items: center;
   border: 1px dashed currentColor; font-size: 16px; line-height: 1; flex: none; }
 @media (max-width: 720px) {

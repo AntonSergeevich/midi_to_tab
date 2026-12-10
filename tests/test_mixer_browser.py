@@ -455,3 +455,65 @@ def test_metronome_can_go_to_its_own_output_for_in_ear_monitors(live_mixer):
             assert errors == []
         finally:
             browser.close()
+
+
+def test_stems_made_in_the_studio_can_be_added_to_the_multitrack(live_mixer):
+    """10.12, владелец: «сделал 12 дорожек -- в мультитрек их можно добавить
+    только скачав и загрузив заново». Кнопка «Дорожки из Студии»: готовые
+    разделения других версий и треков -- на свои дорожки, без загрузки, и
+    они остаются после перезагрузки страницы. Одинаковые имена файлов
+    (vocal.mp3 тут и там) не путаются."""
+    app_module, user, job, port = live_mixer
+    st = app_module.storage
+    song = st.create_job(user.id, "Другая песня.mp3", {"kind": "studio", "mode": "create", "title": "Другая песня"})
+    st.update_job(song.id, status="done", result={"files": [{"name": "create_1.mp3", "label": "Версия 1"}]})
+    other = st.create_job(user.id, "Другая песня.mp3", {"kind": "studio", "mode": "stems", "from": song.id,
+                                                       "sourceFile": "create_1.mp3", "title": "Разделение"})
+    folder = app_module.studio_runner.folder(other.id)
+    os.makedirs(folder, exist_ok=True)
+    for name, freq in (("vocals", 660), ("bass", 55), ("keyboard", 330)):
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi",
+                        "-i", f"sine=frequency={freq}:duration=1", f"{folder}/{name}.mp3"], check=True)
+    st.update_job(other.id, status="done", result={"files": [
+        {"name": "vocals.mp3", "label": "Вокал 2"}, {"name": "bass.mp3", "label": "Бас"},
+        {"name": "keyboard.mp3", "label": "Клавишные"}]})
+    cookie_value = app_module.signer.dumps(user.id)
+    base_url = f"http://127.0.0.1:{port}"
+
+    with sync_playwright() as pw:
+        executable = _chromium_executable(pw)
+        try:
+            browser = pw.chromium.launch(executable_path=executable, args=["--no-sandbox"])
+        except Exception as error:
+            pytest.skip(f"браузер playwright не поднялся: {error}")
+        try:
+            context = browser.new_context(viewport={"width": 1280, "height": 900})
+            context.add_cookies([{"name": "uid", "value": cookie_value, "url": base_url}])
+            page = context.new_page()
+            errors = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.goto(f"{base_url}/studio/mix/{job.id}", wait_until="networkidle")
+            rows = page.locator('#tracks .mx-row[data-i]')
+            rows.first.wait_for(state="attached", timeout=8000)
+            assert rows.count() == 2
+
+            page.click("#addStudio")
+            assert page.locator("#studioSheet").is_visible()
+            assert page.locator("#studioSets").get_by_text("Другая песня").count() == 1
+            page.click(f'[data-studioall="{other.id}"]')
+            page.click('[data-studiourl$="/keyboard.mp3"]')            # клавишные -- не надо
+            assert page.inner_text("#studioOk") in ("Добавить 2", "Add 2")
+            page.click("#studioOk")
+            page.wait_for_function("document.querySelectorAll('#tracks .mx-row[data-i]').length === 4", timeout=8000)
+            names = page.locator("#tracks .mx-row[data-i]").all_inner_texts()
+            assert any("Вокал 2" in n for n in names) and any(("Бас" in n or "Bass" in n) for n in names)
+            assert not any(("Клавишные" in n or "Keys" in n or "Keyboard" in n) for n in names)
+
+            page.reload(wait_until="networkidle")
+            page.wait_for_function("document.querySelectorAll('#tracks .mx-row[data-i]').length === 4", timeout=8000)
+            page.click("#addStudio")                                    # уже добавленные -- не повторить
+            assert page.locator('[data-studiourl$="/bass.mp3"]').is_disabled()
+            assert not page.locator('[data-studiourl$="/keyboard.mp3"]').is_disabled()
+            assert errors == []
+        finally:
+            browser.close()
