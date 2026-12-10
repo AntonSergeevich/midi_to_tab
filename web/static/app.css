@@ -410,19 +410,17 @@ button.primary {
 /* ---------------- согласие на cookie ---------------- */
 
 .cookiebar {
-  position: fixed; left: 0; right: 0; bottom: 0; z-index: 90;
-  background: var(--panel); border-top: 1px solid var(--border);
-  transform: translateY(100%); transition: transform .3s ease;
-  box-shadow: 0 -8px 30px rgba(0,0,0,.35);
+  position: fixed; right: 16px; bottom: 16px; z-index: 90; width: min(400px, calc(100vw - 32px));
+  background: var(--panel); border: 1px solid var(--border); border-radius: 16px;
+  transform: translateY(calc(100% + 24px)); transition: transform .3s ease;
+  box-shadow: 0 12px 40px rgba(0,0,0,.45);
 }
 .cookiebar.visible { transform: translateY(0); }
-.cookiebar-in {
-  max-width: 1120px; margin: 0 auto; padding: 16px 20px;
-  display: flex; gap: 18px; align-items: center; flex-wrap: wrap;
-}
-.cookiebar b { display: block; margin-bottom: 4px; }
-.cookiebar p { margin: 0; color: var(--muted); font-size: 13px; max-width: 700px; }
-.cookiebar-btns { display: flex; gap: 10px; margin-left: auto; flex-wrap: wrap; }
+.cookiebar-in { padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
+.cookiebar p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.45; }
+.cookiebar p b { color: var(--text); }
+.cookiebar-btns { display: flex; gap: 8px; justify-content: flex-end; }
+.cookiebar-btns button { min-height: 36px; padding: 0 14px; font-size: 13.5px; }
 
 footer.legal {
   margin-top: 40px; padding-top: 20px; border-top: 1px solid var(--border);
@@ -470,8 +468,7 @@ footer.legal a { color: var(--muted); }
 }
 
 @media (max-width: 720px) {
-  .cookiebar-in { padding: 14px; }
-  .cookiebar-btns { margin-left: 0; width: 100%; }
+  .cookiebar { right: 10px; bottom: 10px; width: calc(100vw - 20px); }
   .cookiebar-btns button { flex: 1; }
 }
 
@@ -1798,6 +1795,15 @@ button svg, button img, a svg, a img, label svg, [role="button"] svg { pointer-e
 .lp-price-main ul { list-style: none; margin: 0 0 22px; padding: 0; display: grid; gap: 8px; color: #c3c7d4; }
 .lp-price-main li::before { content: "✓"; color: var(--green); margin-right: 8px; font-weight: 700; }
 .lp-price-note { max-width: 560px; text-align: center; margin: 14px auto 0; font-size: 13.5px; }
+.lp-price-lead { max-width: 620px; text-align: center; margin: -6px auto 22px; font-size: 14.5px; line-height: 1.5; }
+.lp-price-pair { width: 100%; max-width: 900px; display: grid; grid-template-columns: 1fr 1fr; gap: 18px; align-items: stretch; }
+.lp-price-pair .lp-price-main { max-width: none; display: flex; flex-direction: column; align-items: center; }
+.lp-price-pair .lp-price-main ul { flex: 1; }
+.lp-price-pack { border-color: var(--border); background: var(--panel); }
+.lp-price-pack .lp-kicker { color: var(--muted); }
+.lp-ico { width: 20px; height: 20px; flex: none; fill: none; stroke: var(--accent); stroke-width: 1.8;
+  stroke-linecap: round; stroke-linejoin: round; margin-right: 9px; vertical-align: -4px; }
+@media (max-width: 760px) { .lp-price-pair { grid-template-columns: 1fr; } }
 
 /* вопросы */
 .lp-faq { max-width: 760px; margin-left: auto; margin-right: auto; }

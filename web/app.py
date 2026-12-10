@@ -2859,9 +2859,9 @@ def api_studio_midi_zip(job_id: str, request: Request):
 
 
 @app.get("/api/studio/{job_id}/parts.zip")
-def api_studio_parts_zip(job_id: str, request: Request):
+def api_studio_parts_zip(job_id: str, request: Request, fmt: str = ""):
     """Все дорожки разделения (или минус и голос) одним архивом -- с понятными
-    именами: «Песня — Вокал.mp3»."""
+    именами: «Песня — Вокал.mp3». fmt=wav -- те же дорожки в WAV (10.12)."""
     user = current_user(request)
     job = storage.job(job_id)
     if not job or job.user_id != user.id or job.status != "done":
@@ -2872,13 +2872,35 @@ def api_studio_parts_zip(job_id: str, request: Request):
         raise HTTPException(404, "Файлов уже нет")
     parent = storage.job((job.settings or {}).get("from") or "") or job
     labels = (job.result or {}).get("labels") or {}
+    what = "Минус и голос" if (job.settings or {}).get("parts") == "minus" else "Дорожки"
+    if fmt == "wav":
+        # WAV -- сотни мегабайт: архив собираем на диске, не в памяти, и
+        # стираем сразу после отдачи
+        _touch_used(folder)
+        temp = tempfile.mkdtemp(prefix="wavzip-")
+        try:
+            target = os.path.join(temp, "parts.zip")
+            with zipfile.ZipFile(target, "w", zipfile.ZIP_STORED, allowZip64=True) as archive:
+                for number, f in enumerate(found):
+                    source = os.path.join(folder, f["name"])
+                    wav = source if f["name"].endswith(".wav") else \
+                        studio.wav_copy(source, os.path.join(temp, f"{number}.wav"))
+                    archive.write(wav, download_name(parent.filename,
+                                                     labels.get(f["name"]) or f.get("label") or f["name"], ".wav"))
+                    if wav != source:
+                        os.remove(wav)
+        except Exception:
+            shutil.rmtree(temp, ignore_errors=True)
+            raise HTTPException(500, "Не получилось собрать WAV — попробуйте ещё раз или скачайте MP3")
+        return FileResponse(target, media_type="application/zip",
+                            filename=download_name(parent.filename, f"{what} WAV", ".zip"),
+                            background=BackgroundTask(shutil.rmtree, temp, True))
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_STORED) as archive:
         for f in found:
             archive.write(os.path.join(folder, f["name"]),
                           download_name(parent.filename, labels.get(f["name"]) or f.get("label") or f["name"],
                                         Path(f["name"]).suffix or ".mp3"))
-    what = "Минус и голос" if (job.settings or {}).get("parts") == "minus" else "Дорожки"
     return Response(buffer.getvalue(), media_type="application/zip", headers={
         "Content-Disposition": "attachment; filename*=UTF-8''" + urllib.parse.quote(download_name(parent.filename, what, ".zip"))})
 
@@ -3658,7 +3680,7 @@ def _studio_expires(job) -> float | None:
 
 
 @app.get("/api/studio/file/{job_id}/{name}")
-def api_studio_file(job_id: str, name: str, request: Request, dl: int = 0):
+def api_studio_file(job_id: str, name: str, request: Request, dl: int = 0, fmt: str = ""):
     user = current_user(request)
     job = storage.job(job_id)
     safe = studio.safe_file_name(name)
@@ -3680,6 +3702,19 @@ def api_studio_file(job_id: str, name: str, request: Request, dl: int = 0):
     label = extra["label"] if extra else studio.label_of((job.settings or {}).get("mode", ""), safe)
     if safe.endswith(".wav"):
         return FileResponse(path, media_type="audio/wav", filename=download_name(job.filename, f"{label} WAV", ".wav"))
+    if fmt == "wav" and safe.endswith((".mp3", ".flac", ".ogg", ".m4a")):
+        # «Скачать WAV» у дорожки (10.12): копия делается на лету и сразу стирается
+        handle, temp = tempfile.mkstemp(prefix="stem-", suffix=".wav")
+        os.close(handle)
+        try:
+            studio.wav_copy(path, temp)
+        except Exception:
+            os.remove(temp)
+            raise HTTPException(500, "Не получилось сделать WAV — попробуйте ещё раз или скачайте MP3")
+        parent = storage.job((job.settings or {}).get("from") or "") or job
+        return FileResponse(temp, media_type="audio/wav",
+                            filename=download_name(parent.filename, f"{label} WAV", ".wav"),
+                            background=BackgroundTask(os.remove, temp))
     if dl and safe.endswith(".mp3"):
         # скачивают -- со свойствами трека и обложкой внутри файла
         meta = (job.settings or {}).get("meta") or {}

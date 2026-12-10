@@ -3758,6 +3758,47 @@ def test_parts_zip_names_tracks_by_song_and_part(studio_app):
     assert kid["parts"] == "minus"
 
 
+def test_parts_and_single_stem_download_as_wav(studio_app):
+    """10.12, владелец: «разделение дорожек с качеством WAV». Дорожки у
+    нейросети -- MP3; по кнопке WAV отдаём их в WAV 44,1 кГц / 24 бит --
+    по одной и архивом. Копии на диске не остаются."""
+    import io
+    import subprocess
+    import urllib.parse
+    import wave
+    import zipfile
+
+    app_module, client, user, _ = studio_app
+    app_module.storage.add_balance(user.id, 100)
+    parent = _start(client, mode="stems").json()["jobId"]
+    app_module.storage.update_job(parent, status="done", filename="Песня.mp3")
+    child = _start(client, mode="stems").json()["jobId"]
+    folder = app_module.studio_runner.folder(child)
+    for name, freq in (("vocal.mp3", 440), ("instrumental.mp3", 220)):
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"sine=frequency={freq}:duration=1",
+                        f"{folder}/{name}"], check=True)
+    app_module.storage.update_job(child, status="done", settings={
+        **app_module.storage.job(child).settings, "from": parent, "parts": "minus"}, result={"files": [
+            {"name": "vocal.mp3", "label": "Голос"}, {"name": "instrumental.mp3", "label": "Минус"}]})
+    before = sorted(os.listdir(folder))
+
+    one = client.get(f"/api/studio/file/{child}/vocal.mp3?fmt=wav")
+    assert one.status_code == 200 and one.headers["content-type"] == "audio/wav"
+    assert ".wav" in one.headers["content-disposition"]
+    with wave.open(io.BytesIO(one.content)) as w:
+        assert (w.getframerate(), w.getsampwidth()) == (44100, 3) and w.getnframes() > 40000
+
+    answer = client.get(f"/api/studio/{child}/parts.zip?fmt=wav")
+    archive = zipfile.ZipFile(io.BytesIO(answer.content))
+    assert sorted(archive.namelist()) == ["Песня — Голос.wav", "Песня — Минус.wav"]
+    with wave.open(io.BytesIO(archive.read("Песня — Минус.wav"))) as w:
+        assert w.getsampwidth() == 3
+    assert "WAV" in urllib.parse.unquote(answer.headers["content-disposition"])
+    assert sorted(os.listdir(folder)) == before                     # WAV не осели рядом с MP3
+    mp3 = zipfile.ZipFile(io.BytesIO(client.get(f"/api/studio/{child}/parts.zip").content))
+    assert sorted(mp3.namelist()) == ["Песня — Голос.mp3", "Песня — Минус.mp3"]
+
+
 def test_lyrics_fall_back_to_genapi_and_keep_the_second_variant(studio_app, monkeypatch):
     """12.11: ИИ-шлюз Beget лежит -- текст пишет GenAPI (два варианта за 17 ₽):
     первый сразу, второй -- на повторное нажатие бесплатно; шлюз 10 минут не ждём."""

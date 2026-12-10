@@ -1110,8 +1110,11 @@ function partsPanel(j, kids) {
   const body = of[tab].map((c) => `<div class="st-parts-set">
       ${of[tab].length > 1 ? `<div class="st-label">${esc(c.title)}</div>` : ''}
       ${c.status === 'done' ? c.files.map((f) => stemRow(c, f, `${j.name}: ${f.label}`)).join('')
-        + `<div class="st-parts-actions"><a class="st-linkbtn st-parts-zip" href="/api/studio/${c.id}/parts.zip" download>${ICON.download}
-          ${tab === 'minus' ? 'Минус и голос одним архивом' : 'Все дорожки одним архивом'}</a>${remove(c)}</div>`
+        + `<div class="st-parts-actions"><span class="st-parts-zip">${ICON.download}
+          ${tab === 'minus' ? 'Минус и голос одним архивом:' : 'Все дорожки одним архивом:'}
+          <a class="st-linkbtn" href="/api/studio/${c.id}/parts.zip" download>MP3</a>
+          <a class="st-linkbtn" href="/api/studio/${c.id}/parts.zip?fmt=wav" download
+            title="WAV 44,1 кГц / 24 бит — для DAW и дистрибуции">WAV</a></span>${remove(c)}</div>`
         + (tab === 'stems' ? midiList(c) : '')
     : `<div class="st-version"><div class="st-row-main">${statusLine(c)}</div>${c.status === 'error' ? remove(c) : ''}</div>`}</div>`).join('');
   const which = several ? `<p class="muted st-parts-of">Версия «${esc(file.label || file.name)}» — нажмите другую версию выше, чтобы увидеть её дорожки</p>` : '';
@@ -1165,7 +1168,7 @@ function stemRow(c, f, title) {
   return `<div class="st-version small">${playButton(f, title)}
     <div class="st-row-main">${labelLine(c.id, f)}${busy ? '<span class="muted">переводим в ноты…</span>' : ''}</div>
     ${ready ? `<a class="icon-btn" href="${ready.url}" download title="Скачать MIDI этой партии">MIDI</a>` : ''}
-    <a class="icon-btn" href="${withTags(f.url)}" download title="Скачать дорожку">${ICON.download}</a>
+    <a class="icon-btn" href="${withTags(f.url)}" download title="Скачать дорожку (MP3; WAV — в «⋯»)">${ICON.download}</a>
     <button type="button" class="icon-btn" data-menu="${c.id}" data-file="${esc(f.name)}"
       data-url="${f.url}" data-stem="${c.mode === 'stems' ? 1 : ''}" data-midi="${ready ? ready.url : ''}"
       data-busy="${busy ? 1 : ''}" title="Что сделать">${ICON.more}</button>
@@ -2156,6 +2159,8 @@ function openMenu(button) {
       + (button.dataset.splitOk && info.restyleEngine === 'mureka' && !button.dataset.hit
         ? item('splitpro', ICON.split, 'Глубокое разделение + MIDI') : '')
       + (button.dataset.hit ? hitItems(item, job, f, button.dataset) : '')
+      + (button.dataset.stem && !/\.wav$/i.test(f)
+        ? `<a href="${button.dataset.url}?fmt=wav" download>${ICON.download}<span>Скачать WAV</span></a>` : '')
       + (button.dataset.stem ? (button.dataset.midi
         ? `<a href="${button.dataset.midi}" download>${ICON.download}<span>Скачать MIDI партии</span></a>`
         : item('midi', ICON.tabs, button.dataset.busy ? 'MIDI уже считается…' : 'MIDI этой дорожки',

@@ -1076,6 +1076,15 @@ def with_persona(params: dict, task_input: dict) -> dict:
     return params
 
 
+def wav_copy(source: str, target: str) -> str:
+    """Дорожка в WAV для скачивания (44.1 кГц, 24 бит): в DAW и на дистрибуцию
+    просят WAV. Звук -- ровно тот же, что в исходнике: из MP3 потерянное не
+    вернуть, зато ни одного лишнего пересжатия."""
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", source, "-vn", "-ar", "44100",
+                    "-c:a", "pcm_s24le", target], check=True, timeout=300)
+    return target
+
+
 def mp3_link(url: str) -> str:
     """Подписанная ссылка «…/mureka/<id>?e=..&s=..» -> «…/mureka/<id>/<e>/<s>/source.mp3»:
     GenAPI берёт формат файла из окончания ссылки."""
@@ -2496,16 +2505,20 @@ class StudioRunner:
                 stem = HIT_STEMS.get(track.get("label", ""))
                 if not stem or (stem == "instrumental" and not minus):   # минус -- только в «минус и голос»
                     continue
-                path = os.path.join(folder, f"{stem}.mp3")
+                # формат -- как прислала нейросеть (сейчас MP3; пришлёт WAV --
+                # сохраним WAV без пересжатия)
+                ext = os.path.splitext(urllib.parse.urlsplit(track["url"]).path)[1].lower()
+                ext = ext if ext in (".mp3", ".wav", ".flac") else ".mp3"
+                path = os.path.join(folder, f"{stem}{ext}")
                 genapi.download(track["url"], path)
                 if silent(path):            # инструмента в песне нет -- дорожка тишины
                     os.remove(path)
                     continue
-                files.append({"name": f"{stem}.mp3", "label": STEM_LABELS.get(stem, stem)})
+                files.append({"name": f"{stem}{ext}", "label": STEM_LABELS.get(stem, stem)})
             if not files:
                 raise RuntimeError("дорожки не пришли")
             order = list(HIT_STEMS.values())
-            files.sort(key=lambda f: order.index(f["name"][:-4]))
+            files.sort(key=lambda f: order.index(os.path.splitext(f["name"])[0]))
             return {"files": files, "pro": not minus}
         prefix = {"create": "create", "extend": "extend", "continue": "continue"}.get(mode, "restyle")
         files, image = [], ""

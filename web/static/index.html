@@ -89,33 +89,46 @@
   <section class="lp-sec">
     <h2>Всё, что нужно музыканту, — в одном окне</h2>
     <div class="lp-grid">
-      <div class="lp-card hot"><b>🎛 Мультитрек в браузере</b><small>Дорожки, M и S, громкость, FX, метроном по долям
+      <div class="lp-card hot"><b><svg class="lp-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg>Мультитрек в браузере</b><small>Дорожки, M и S, громкость, FX, метроном по долям
         самой песни, резка и монтаж кусков. Работает и на телефоне.</small></div>
-      <div class="lp-card"><b>🎙 Запись голоса</b><small>Под трек с курсора, с отсчётом. Нейросеть уберёт шум
+      <div class="lp-card"><b><svg class="lp-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v4M8 21h8"/></svg>Запись голоса</b><small>Под трек с курсора, с отсчётом. Нейросеть уберёт шум
         комнаты и подтянет ноты к тональности.</small></div>
-      <div class="lp-card"><b>✦ Тексты и стиль с ИИ</b><small>Сочинит песню по описанию, допишет куплет, превратит
+      <div class="lp-card"><b><svg class="lp-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>Тексты и стиль с ИИ</b><small>Сочинит песню по описанию, допишет куплет, превратит
         «мрачно, как зимой в подвале» в точное описание звука.</small></div>
-      <div class="lp-card"><b>🎸 Каверы</b><small>Ваша песня — в другом жанре: из баллады в рок, из рока в джаз.</small></div>
-      <div class="lp-card"><b>🎚 Минус в один клик</b><small>Голос отдельно, музыка отдельно — из любой записи.
+      <div class="lp-card"><b><svg class="lp-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3"/></svg>Каверы</b><small>Ваша песня — в другом жанре: из баллады в рок, из рока в джаз.</small></div>
+      <div class="lp-card"><b><svg class="lp-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2L2 7l10 5 10-5z"/><path d="M2 17l10 5 10-5M2 12l10 5 10-5"/></svg>Минус в один клик</b><small>Голос отдельно, музыка отдельно — из любой записи.
         Или все партии: гитара, бас, барабаны, клавиши.</small></div>
-      <div class="lp-card"><b>🎼 Аккорды, табы, MIDI</b><small>Любой песни — аккорды бесплатно, табы для Guitar Pro
+      <div class="lp-card"><b><svg class="lp-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>Аккорды, табы, MIDI</b><small>Любой песни — аккорды бесплатно, табы для Guitar Pro
         и MIDI по инструментам.</small></div>
     </div>
   </section>
 
   <!-- Тарифы коротко -- цены с сервера, как на странице тарифов -->
   <section class="lp-sec lp-price">
-    <div class="lp-price-main">
-      <p class="lp-kicker">«Студия» — всё включено</p>
-      <b class="lp-price-num">{{STUDIO_PRICE}} ₽ <small>за 30 дней</small></b>
-      <ul>
-        <li><b>{{STUDIO_WHAT}}</b></li>
-        <li>Мультитрек: запись голоса, сведение, монтаж</li>
-        <li>Разборы аккордов, партий, табов и MIDI без лимита</li>
-      </ul>
-      <a href="/pricing" class="lp-btn">Выбрать тариф</a>
+    <h2>Тарифы без скрытых списаний</h2>
+    <p class="muted lp-price-lead">Попробовать — бесплатно: {{WELCOME_WHAT}} после регистрации. Оплата российской картой или через СБП, подписка сама не продлевается.</p>
+    <div class="lp-price-pair">
+      <div class="lp-price-main lp-price-pack">
+        <p class="lp-kicker">Кредиты без подписки</p>
+        <b class="lp-price-num"><span>от</span> {{PACK_PRICE}} ₽ <small>за пакет</small></b>
+        <ul>
+          <li>Кредиты не сгорают</li>
+          <li>Песни, каверы и дорожки — поштучно</li>
+          <li>Аккорды любой песни — бесплатно</li>
+        </ul>
+        <a href="/pricing#credits" class="lp-btn ghost">Выбрать пакет</a>
+      </div>
+      <div class="lp-price-main">
+        <p class="lp-kicker">«Студия» — всё включено</p>
+        <b class="lp-price-num">{{STUDIO_PRICE}} ₽ <small>за 30 дней</small></b>
+        <ul>
+          <li><b>{{STUDIO_WHAT}}</b></li>
+          <li>Мультитрек: запись голоса, сведение, монтаж</li>
+          <li>Разборы аккордов, партий, табов и MIDI без лимита</li>
+        </ul>
+        <a href="/pricing" class="lp-btn">Подключить «Студию»</a>
+      </div>
     </div>
-    <p class="muted lp-price-note">Подписка не продлевается сама. Попробовать — бесплатно: {{WELCOME_WHAT}} после регистрации. Кредиты без подписки — от {{PACK_PRICE}} ₽.</p>
   </section>
 
   <!-- Разбор любой песни: прежнее главное действие -- теперь отдельным разделом -->
