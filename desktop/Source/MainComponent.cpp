@@ -320,9 +320,6 @@ MainComponent::MainComponent()
         say (u8 ("Метроном → выход ") + engine.metroRoute().text() + u8 (". Три щелчка — проверка, туда ли."));
     };
 
-    undoBtn.setButtonText (u8 ("Вернуть"));
-    undoBtn.onClick = [this] { restoreLane(); };
-    undoBtn.setVisible (false);
 
     for (auto* c : std::initializer_list<juce::Component*> {
              &logo, &songTitle, &setPos, &accountBtn, &audioBtn, &hideLibBtn, &toStartBtn, &playBtn, &stopBtn,
@@ -330,7 +327,6 @@ MainComponent::MainComponent()
              &masterLabel, &metroBtn, &accentBtn, &countBox, &soundBox, &metroOut, &metroVol, &metroLabel, &status,
              &library, &board })
         addAndMakeVisible (c);
-    addChildComponent (undoBtn);
     masterLabel.toFront (false);                 // поверх угла мультитрека
     masterVol.toFront (false);
 
@@ -348,16 +344,20 @@ MainComponent::MainComponent()
         }
     };
     library.onSync = [this] { sync(); };
+    library.onFavorite = [this] (const juce::String& id, bool on) { setFavorite (id, on); };
     library.onOwnFiles = [this] { ownFiles(); };
     library.onSetlistChanged = [this] { store.saveSetlist (library.setlist); updateTitle(); };
     library.setlist = store.loadSetlist();
 
     // мультитрек
-    board.onLanesChanged = [this] { sessionDirty = true; };
-    board.onRemoveLane = [this] (int i) {
-        juce::Component::SafePointer<MainComponent> safe (this);
-        juce::MessageManager::callAsync ([safe, i] { if (safe != nullptr) safe->removeLane (i); });
+    board.onStructure = [this] { applyLanes(); };
+    board.onParams = [this] (int i) {
+        if (juce::isPositiveAndBelow (i, (int) board.lanes.size()))
+            engine.setParams (i, board.lanes[(size_t) i]);
+        sessionDirty = true;
     };
+    board.onSaveOnly = [this] { sessionDirty = true; };
+    board.onSay = [this] (const juce::String& t, bool isBad) { say (t, isBad); };
     board.onAddLane = [this] { addLaneMenu(); };
     board.onSeek = [this] (double t) { engine.setPosition (t); };
 
@@ -422,7 +422,6 @@ void MainComponent::resized()
     r.removeFromTop (10);
 
     auto bottom = r.removeFromBottom (26);
-    undoBtn.setBounds (bottom.removeFromRight (110).reduced (2, 0));
     status.setBounds (bottom);
     r.removeFromBottom (4);
 
@@ -458,7 +457,7 @@ void MainComponent::resized()
     metroOut.setBounds (row2.removeFromLeft (166).reduced (2));
     accentBtn.setBounds (row2.removeFromLeft (74).reduced (2));
     metroLabel.setBounds (row2.removeFromLeft (58).withTrimmedLeft (4));
-    metroVol.setBounds (row2.reduced (4, 0));
+    metroVol.setBounds (row2.removeFromLeft (juce::jmin (150, row2.getWidth())).reduced (4, 0));
 
     r.removeFromTop (10);
     board.setBounds (r);
@@ -471,7 +470,31 @@ void MainComponent::resized()
 bool MainComponent::keyPressed (const juce::KeyPress& key)
 {
     auto code = key.getKeyCode();
-    if (code == juce::KeyPress::spaceKey)
+    auto ctrl = key.getModifiers().isCommandDown();
+    auto ch = key.getTextCharacter();
+    auto is = [code, ch] (char latin, juce::juce_wchar ru) {
+        return code == latin || code == juce::CharacterFunctions::toLowerCase ((juce::juce_wchar) latin) || ch == ru
+               || ch == juce::CharacterFunctions::toUpperCase (ru);
+    };
+    if (ctrl && is ('Z', U'я'))
+        key.getModifiers().isShiftDown() ? board.redo() : board.undo();
+    else if (ctrl && is ('Y', U'н'))
+        board.redo();
+    else if (ctrl && is ('C', U'с'))
+        board.copy();
+    else if (ctrl && is ('X', U'ч'))
+        board.cutOut();
+    else if (ctrl && is ('V', U'м'))
+        board.paste();
+    else if (ctrl && is ('D', U'в'))
+        board.duplicate();
+    else if (code == juce::KeyPress::deleteKey || code == juce::KeyPress::backspaceKey)
+        board.deleteSelected();
+    else if (code == juce::KeyPress::escapeKey)
+        board.deselect();
+    else if (! ctrl && is ('S', U'ы'))
+        board.split();
+    else if (code == juce::KeyPress::spaceKey)
         togglePlay();
     else if (code == juce::KeyPress::homeKey)
         engine.setPosition (engine.loopOn ? engine.loopStart() : 0.0);
@@ -515,7 +538,9 @@ void MainComponent::rebuildLibrary()
 
     std::vector<SongEntry> songs;
     std::map<juce::String, size_t> byId;
-    for (auto& r : Store::parseLibrary (juce::JSON::parse (store.root.getChildFile ("library.json"))))
+    auto data = juce::JSON::parse (store.root.getChildFile ("library.json"));
+    auto favs = store.loadFavorites();           // избранное своих песен (сайт о них не знает)
+    for (auto& r : Store::parseLibrary (data))
     {
         SongEntry s;
         s.id = r.id;
@@ -550,6 +575,7 @@ void MainComponent::rebuildLibrary()
             s.key = local.key;
             s.at = local.at;
             s.bpm = local.bpm;
+            s.fav = favs.contains (s.id);
             byId[s.id] = songs.size();
             songs.push_back (s);
             it = byId.find (local.songId);
@@ -577,6 +603,7 @@ void MainComponent::rebuildLibrary()
                 e.progress = progress[e.id];
     std::stable_sort (songs.begin(), songs.end(), [] (auto& a, auto& b) { return a.at > b.at; });
     library.setSongs (std::move (songs));
+    library.setPlaylists (Store::parsePlaylists (data));
     library.setCurrent (current);
     updateTitle();
 }
@@ -669,6 +696,55 @@ void MainComponent::sync()
             safe->rebuildLibrary();
             auto n = data["songs"].getArray() != nullptr ? data["songs"].getArray()->size() : 0;
             safe->say (u8 ("С сайта: ") + juce::String (n) + u8 (" треков. Нажмите на песню — под ней её варианты; двойной щелчок — открыть."));
+        });
+    });
+}
+
+void MainComponent::setFavorite (const juce::String& songId, bool on)
+{
+    auto& songs = library.songs();
+    auto it = std::find_if (songs.begin(), songs.end(), [&songId] (auto& s) { return s.id == songId; });
+    if (it == songs.end())
+        return;
+    auto remote = std::any_of (it->sets.begin(), it->sets.end(), [] (auto& e) { return e.remote; });
+    if (! remote)
+    {
+        // своя песня -- избранное хранится в программе
+        auto favs = store.loadFavorites();
+        if (on)
+            favs.addIfNotAlreadyThere (songId);
+        else
+            favs.removeString (songId);
+        store.saveFavorites (favs);
+        rebuildLibrary();
+        return;
+    }
+    // песня с сайта -- звёздочка ставится на сайте (видна и там, и тут)
+    juce::Component::SafePointer<MainComponent> safe (this);
+    pool.addJob ([safe, this, songId, on] {
+        juce::String error;
+        juce::StringPairArray form;
+        form.set ("on", on ? "true" : "false");
+        auto answer = api.post ("/api/job/" + songId + "/favorite", form, error);
+        juce::MessageManager::callAsync ([safe, songId, on, answer, error] {
+            if (safe == nullptr)
+                return;
+            if (! answer.isObject())
+            {
+                safe->say (u8 ("Избранное хранится на сайте, а он сейчас недоступен: ") + error, true);
+                return;
+            }
+            // в сохранённом списке -- тоже, чтобы без интернета было видно
+            auto file = safe->store.root.getChildFile ("library.json");
+            auto data = juce::JSON::parse (file);
+            if (auto* list = data["songs"].getArray())
+                for (auto& item : *list)
+                    if (item["id"].toString() == songId)
+                        if (auto* obj = item.getDynamicObject())
+                            obj->setProperty ("fav", (bool) answer.getProperty ("fav", on));
+            file.replaceWithText (juce::JSON::toString (data));
+            safe->rebuildLibrary();
+            safe->say (on ? u8 ("★ В избранном — и на сайте тоже") : u8 ("Убрано из избранного"));
         });
     });
 }
@@ -766,7 +842,7 @@ void MainComponent::removeConfirmed (const juce::String& id)
     {
         engine.unload();
         board.setSong (nullptr);
-        board.rebuildLanes();
+        board.setLanes ({});
         current = {};
         song = {};
     }
@@ -853,12 +929,11 @@ void MainComponent::open (const juce::String& id)
     current = id;
     settings().setValue ("last", id);
     juce::String error;
-    undoLane.reset();
-    undoBtn.setVisible (false);
     if (! engine.load (Store::loadSession (song), song.beats, song.downbeats, error) && error.isEmpty())
         error = u8 ("В песне не осталось дорожек — «+ Добавить дорожку» или «Вернуть дорожки как скачаны»");
     board.setSong (&song);
-    board.rebuildLanes();
+    board.setLanes (engine.lanes());
+    board.setRegion (0, 0);
     keepKeys (board);
     loopBtn.setToggleState (false, juce::dontSendNotification);
     library.setCurrent (current);
@@ -889,8 +964,20 @@ void MainComponent::saveSession()
 {
     if (current.isEmpty() || song.folder == juce::File())
         return;
-    Store::saveSession (song, engine.lanes());
+    Store::saveSession (song, board.lanes);
     sessionDirty = false;
+}
+
+void MainComponent::applyLanes()
+{
+    // правка на доске -> звук (только то, что поменялось) -> диск
+    juce::String error;
+    engine.update (board.lanes, error);
+    board.lanes = engine.lanes();
+    keepKeys (board);
+    sessionDirty = true;
+    if (error.isNotEmpty())
+        say (error, true);
 }
 
 void MainComponent::addLaneMenu()
@@ -936,25 +1023,26 @@ void MainComponent::addLanes (const std::vector<Lane>& lanes)
 {
     if (current.isEmpty())
         return;
-    juce::String error;
-    int added = 0;
+    std::vector<Lane> fresh;
     for (auto lane : lanes)
     {
         // дорожка уже есть -- второй раз не добавляем
-        auto& have = engine.tracks();
-        if (std::any_of (have.begin(), have.end(), [&lane] (auto& t) { return t->file == lane.file; }))
+        auto& have = board.lanes;
+        if (std::any_of (have.begin(), have.end(), [&lane] (auto& l) { return l.file == lane.file; }))
             continue;
+        lane.uid = Lane::newUid();
+        lane.clips.clear();
         lane.out = Route { 0, engine.outputCount() > 1 };
-        if (engine.addTrack (lane, error))
-            ++added;
+        fresh.push_back (lane);
     }
-    board.rebuildLanes();
-    keepKeys (board);
-    saveSession();
-    say (error.isNotEmpty() ? error
-         : added > 0        ? u8 ("Добавлено дорожек: ") + juce::String (added)
-                            : u8 ("Эти дорожки уже есть в песне"),
-         error.isNotEmpty());
+    if (fresh.empty())
+    {
+        say (u8 ("Эти дорожки уже есть в песне"));
+        return;
+    }
+    auto n = (int) fresh.size();
+    board.edit ([fresh] (std::vector<Lane>& l) { l.insert (l.end(), fresh.begin(), fresh.end()); },
+                u8 ("Добавлено дорожек: ") + juce::String (n) + u8 (". Убрать — ↶ (Ctrl+Z)"));
 }
 
 void MainComponent::addFiles()
@@ -983,52 +1071,13 @@ void MainComponent::addFiles()
                           });
 }
 
-void MainComponent::removeLane (int index)
-{
-    auto all = engine.lanes();
-    if (! juce::isPositiveAndBelow (index, (int) all.size()))
-        return;
-    undoLane = all[(size_t) index];
-    undoIndex = index;
-    engine.removeTrack (index);
-    board.rebuildLanes();
-    keepKeys (board);
-    saveSession();
-    say (u8 ("Дорожка «") + undoLane->label + u8 ("» убрана из песни"));
-    undoBtn.setVisible (true);
-}
-
-void MainComponent::restoreLane()
-{
-    if (! undoLane)
-        return;
-    auto lanes = engine.lanes();
-    lanes.insert (lanes.begin() + juce::jlimit (0, (int) lanes.size(), undoIndex), *undoLane);
-    undoLane.reset();
-    undoBtn.setVisible (false);
-    auto pos = engine.position();
-    juce::String error;
-    engine.load (lanes, song.beats, song.downbeats, error);
-    engine.setPosition (pos);
-    board.rebuildLanes();
-    keepKeys (board);
-    saveSession();
-    say (error.isNotEmpty() ? error : u8 ("Дорожка вернулась"), error.isNotEmpty());
-}
-
 void MainComponent::resetLanes()
 {
     LocalSong s;
     if (! Store::readSong (song.folder, s))
         return;
-    auto pos = engine.position();
-    juce::String error;
-    engine.load (s.tracks, song.beats, song.downbeats, error);
-    engine.setPosition (pos);
-    board.rebuildLanes();
-    keepKeys (board);
-    saveSession();
-    say (u8 ("Дорожки — как скачаны"));
+    auto tracks = s.tracks;
+    board.edit ([tracks] (std::vector<Lane>& l) { l = tracks; }, u8 ("Дорожки — как скачаны. Вернуть правку — ↶ (Ctrl+Z)"));
 }
 
 void MainComponent::togglePlay()
@@ -1068,9 +1117,9 @@ void MainComponent::jumpBars (int delta)
 
 void MainComponent::toggleLoop()
 {
-    if (loopBtn.getToggleState() && engine.loopEnd() - engine.loopStart() < 0.05)
+    if (loopBtn.getToggleState() && ! board.hasRegion())
     {
-        // петли ещё нет -- 4 такта от курсора
+        // выделения ещё нет -- 4 такта от курсора
         auto pos = engine.position();
         auto& d = song.downbeats;
         auto it = std::upper_bound (d.begin(), d.end(), pos + 0.05);
@@ -1078,13 +1127,13 @@ void MainComponent::toggleLoop()
         {
             auto i = it == d.begin() ? 0 : (size_t) (it - d.begin()) - 1;
             auto end = juce::jmin (d.size() - 1, i + 4);
-            engine.setLoop (d[i], end > i ? d[end] : engine.length());
+            board.setRegion (d[i], end > i ? d[end] : engine.length());
         }
         else
-            engine.setLoop (pos, juce::jmin (engine.length(), pos + 10.0));
-        say (u8 ("Петля — 4 такта от курсора. Другой кусок: протяните по линейке тактов."));
+            board.setRegion (pos, juce::jmin (engine.length(), pos + 10.0));
+        say (u8 ("Петля — 4 такта от курсора. Другой кусок: протяните по линейке тактов. Esc — снять."));
     }
-    engine.loopOn = loopBtn.getToggleState();
+    engine.loopOn = loopBtn.getToggleState() && board.hasRegion();
     board.viewChanged();
 }
 

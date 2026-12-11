@@ -75,6 +75,7 @@ bool Store::readSong (const juce::File& folder, LocalSong& song)
             if (f.existsAsFile())
             {
                 Lane lane;
+                lane.uid = Lane::newUid();
                 lane.label = t["label"].toString();
                 lane.file = f;
                 song.tracks.push_back (lane);
@@ -216,6 +217,16 @@ void Store::setTempo (LocalSong& song, double bpm, double first, int perBar)
     song.folder.getChildFile ("info.json").replaceWithText (juce::JSON::toString (info));
 }
 
+static juce::File fileIn (const LocalSong& song, const juce::String& path)
+{
+    return juce::File::isAbsolutePath (path) ? juce::File (path) : song.folder.getChildFile (path);
+}
+
+static juce::String pathIn (const LocalSong& song, const juce::File& f)
+{
+    return f.isAChildOf (song.folder) ? f.getRelativePathFrom (song.folder).replace ("\\", "/") : f.getFullPathName();
+}
+
 std::vector<Lane> Store::loadSession (const LocalSong& song)
 {
     auto data = juce::JSON::parse (song.folder.getChildFile ("session.json"));
@@ -224,16 +235,43 @@ std::vector<Lane> Store::loadSession (const LocalSong& song)
         for (auto& v : *a)
         {
             Lane l;
+            l.uid = Lane::newUid();
             l.label = v["label"].toString();
-            auto path = v["file"].toString();
-            l.file = juce::File::isAbsolutePath (path) ? juce::File (path) : song.folder.getChildFile (path);
-            if (! l.file.existsAsFile())
-                continue;
+            l.file = fileIn (song, v["file"].toString());
             l.gain = v.hasProperty ("gain") ? (float) (double) v["gain"] : 1.0f;
             l.pan = (float) (double) v["pan"];
             l.mute = (bool) v["mute"];
             l.solo = (bool) v["solo"];
             l.out = Route::fromId (v.hasProperty ("out") ? (int) v["out"] : 1);
+            l.height = v.hasProperty ("height") ? juce::jlimit (44, 260, (int) v["height"]) : 76;
+            if (auto* clips = v["clips"].getArray())
+                for (auto& c : *clips)
+                {
+                    ClipSpec spec;
+                    spec.file = fileIn (song, c["file"].toString());
+                    spec.offset = (double) c["offset"];
+                    spec.trimStart = (double) c["trimStart"];
+                    spec.trimEnd = (double) c["trimEnd"];
+                    if (spec.file.existsAsFile() && spec.trimEnd > spec.trimStart)
+                        l.clips.push_back (spec);
+                }
+            if (auto fx = v["fx"]; fx.isObject())
+            {
+                l.fx.preset = (int) fx["preset"];
+                l.fx.low = (float) (double) fx["low"];
+                l.fx.mid = (float) (double) fx["mid"];
+                l.fx.high = (float) (double) fx["high"];
+                l.fx.reverb = (float) (double) fx["reverb"];
+                l.fx.comp = (bool) fx["comp"];
+            }
+            // файла нет и кусков нет -- дорожке нечего играть
+            if (! l.file.existsAsFile() && l.clips.empty())
+                continue;
+            if (! l.file.existsAsFile())
+                l.file = l.clips.front().file;
+            if (v["clips"].isArray() && l.clips.empty() && v["clips"].size() > 0)
+                continue;                        // файлы кусков пропали
+            l.cut = v["clips"].isArray();
             lanes.push_back (l);
         }
     if (lanes.empty() && ! data["lanes"].isArray())
@@ -248,18 +286,55 @@ void Store::saveSession (const LocalSong& song, const std::vector<Lane>& lanes)
     {
         auto* o = new juce::DynamicObject();
         o->setProperty ("label", l.label);
-        o->setProperty ("file", l.file.isAChildOf (song.folder) ? l.file.getRelativePathFrom (song.folder).replace ("\\", "/")
-                                                                 : l.file.getFullPathName());
+        o->setProperty ("file", pathIn (song, l.file));
         o->setProperty ("gain", l.gain);
         o->setProperty ("pan", l.pan);
         o->setProperty ("mute", l.mute);
         o->setProperty ("solo", l.solo);
         o->setProperty ("out", l.out.toId());
+        o->setProperty ("height", l.height);
+        juce::Array<juce::var> clips;
+        for (auto& c : l.clips)
+        {
+            auto* co = new juce::DynamicObject();
+            co->setProperty ("file", pathIn (song, c.file));
+            co->setProperty ("offset", c.offset);
+            co->setProperty ("trimStart", c.trimStart);
+            co->setProperty ("trimEnd", c.trimEnd);
+            clips.add (juce::var (co));
+        }
+        o->setProperty ("clips", clips);
+        auto* fx = new juce::DynamicObject();
+        fx->setProperty ("preset", l.fx.preset);
+        fx->setProperty ("low", l.fx.low);
+        fx->setProperty ("mid", l.fx.mid);
+        fx->setProperty ("high", l.fx.high);
+        fx->setProperty ("reverb", l.fx.reverb);
+        fx->setProperty ("comp", l.fx.comp);
+        o->setProperty ("fx", juce::var (fx));
         a.add (juce::var (o));
     }
     auto* root = new juce::DynamicObject();
     root->setProperty ("lanes", a);
     song.folder.getChildFile ("session.json").replaceWithText (juce::JSON::toString (juce::var (root)));
+}
+
+juce::StringArray Store::loadFavorites() const
+{
+    juce::StringArray ids;
+    auto data = juce::JSON::parse (root.getChildFile ("favorites.json"));
+    if (auto* a = data.getArray())
+        for (auto& v : *a)
+            ids.add (v.toString());
+    return ids;
+}
+
+void Store::saveFavorites (const juce::StringArray& ids) const
+{
+    juce::Array<juce::var> a;
+    for (auto& s : ids)
+        a.add (s);
+    root.getChildFile ("favorites.json").replaceWithText (juce::JSON::toString (juce::var (a)));
 }
 
 juce::StringArray Store::loadSetlist() const
@@ -355,5 +430,26 @@ std::vector<RemoteSong> Store::parseLibrary (const juce::var& library)
         }
         out.push_back (song);
     }
+    return out;
+}
+
+std::vector<Playlist> Store::parsePlaylists (const juce::var& library)
+{
+    std::vector<Playlist> out;
+    if (auto* lists = library["playlists"].getArray())
+        for (auto& p : *lists)
+        {
+            Playlist pl;
+            pl.id = p["id"].toString();
+            pl.name = p["name"].toString();
+            if (auto* items = p["items"].getArray())
+                for (auto& item : *items)
+                    if (! pl.songs.contains (item["job"].toString()))
+                    {
+                        pl.songs.add (item["job"].toString());
+                        pl.files.add (item["file"].toString());
+                    }
+            out.push_back (pl);
+        }
     return out;
 }

@@ -24,7 +24,16 @@ Library::Library()
     search.setFont (juce::FontOptions (14.5f));
     search.onTextChange = [this] { rebuild(); };
     addAndMakeVisible (search);
-    onlyLocal.setButtonText (u8 ("только скачанные"));
+    onlyLocal.setButtonText (u8 ("скачанные"));
+    onlyLocal.setTooltip (u8 ("Только песни, скачанные на компьютер"));
+    filter.setTooltip (u8 ("Все песни, избранное (★) или ваш плейлист с сайта"));
+    filter.onChange = [this] {
+        auto id = filter.getSelectedId();
+        filterKey = id == 2 ? juce::String ("fav") : id >= 10 && id - 10 < (int) playlists.size() ? "pl:" + playlists[(size_t) id - 10].id : juce::String ("all");
+        rebuild();
+    };
+    addAndMakeVisible (filter);
+    setPlaylists ({});
     onlyLocal.onClick = [this] { rebuild(); };
     addAndMakeVisible (onlyLocal);
 
@@ -80,8 +89,9 @@ void Library::resized()
     {
         search.setBounds (r.removeFromTop (30));
         r.removeFromTop (4);
-        auto f = r.removeFromTop (26);
-        onlyLocal.setBounds (f);
+        auto f = r.removeFromTop (28);
+        onlyLocal.setBounds (f.removeFromRight (112));
+        filter.setBounds (f.reduced (0, 1).withTrimmedRight (6));
         auto b = r.removeFromBottom (34);
         syncBtn.setBounds (b.removeFromLeft (b.getWidth() / 2).reduced (2, 0));
         ownBtn.setBounds (b.reduced (2, 0));
@@ -96,7 +106,7 @@ void Library::showSetlist (bool yes)
     setlistMode = yes;
     setTab.setToggleState (yes, juce::dontSendNotification);
     libTab.setToggleState (! yes, juce::dontSendNotification);
-    for (auto* c : std::initializer_list<juce::Component*> { &search, &onlyLocal, &syncBtn, &ownBtn })
+    for (auto* c : std::initializer_list<juce::Component*> { &search, &onlyLocal, &filter, &syncBtn, &ownBtn })
         c->setVisible (! yes);
     addOpenBtn.setVisible (yes);
     resized();
@@ -151,6 +161,29 @@ void Library::setCurrent (const juce::String& id)
     rebuild();
 }
 
+void Library::setPlaylists (std::vector<Playlist> lists)
+{
+    playlists = std::move (lists);
+    filter.clear (juce::dontSendNotification);
+    filter.addItem (u8 ("Все песни"), 1);
+    filter.addItem (u8 ("★ Избранное"), 2);
+    if (! playlists.empty())
+        filter.addSectionHeading (u8 ("Мои плейлисты"));
+    for (size_t i = 0; i < playlists.size(); ++i)
+        filter.addItem (u8 ("♫ ") + playlists[i].name + "  (" + juce::String (playlists[i].songs.size()) + ")", 10 + (int) i);
+    // выбранный плейлист остаётся выбранным, если он ещё есть
+    auto id = 1;
+    if (filterKey == "fav")
+        id = 2;
+    for (size_t i = 0; i < playlists.size(); ++i)
+        if (filterKey == "pl:" + playlists[i].id)
+            id = 10 + (int) i;
+    if (id == 1)
+        filterKey = "all";
+    filter.setSelectedId (id, juce::dontSendNotification);
+    rebuild();
+}
+
 void Library::refresh()
 {
     rebuild();
@@ -171,7 +204,24 @@ void Library::rebuild()
     else
     {
         auto q = search.getText().trim().toLowerCase();
-        for (int i = 0; i < (int) all.size(); ++i)
+        // порядок: плейлист -- как на сайте, иначе новые сверху
+        std::vector<int> order;
+        const Playlist* pl = nullptr;
+        for (auto& p : playlists)
+            if (filterKey == "pl:" + p.id)
+                pl = &p;
+        if (pl != nullptr)
+        {
+            for (auto& id : pl->songs)
+                for (int i = 0; i < (int) all.size(); ++i)
+                    if (all[(size_t) i].id == id)
+                        order.push_back (i);
+        }
+        else
+            for (int i = 0; i < (int) all.size(); ++i)
+                if (filterKey != "fav" || all[(size_t) i].fav)
+                    order.push_back (i);
+        for (auto i : order)
         {
             auto& s = all[(size_t) i];
             if (q.isNotEmpty() && ! s.title.toLowerCase().contains (q))
@@ -185,6 +235,8 @@ void Library::rebuild()
                         rows.push_back ({ i, k });
         }
         empty.setText (! rows.empty() ? juce::String()
+                       : filterKey == "fav" ? u8 ("В избранном пусто.\nНажмите ☆ у песни — она появится здесь.")
+                       : filterKey != "all" ? u8 ("В этом плейлисте нет песен, готовых для программы.\nПлейлисты собираются на сайте: Мои треки → ♫.")
                        : all.empty() ? (connected ? u8 ("На сайте пока нет готовых треков.\nСделайте трек в Студии или добавьте «+ Свои файлы».")
                                                   : u8 ("Подключите программу к сайту (кнопка вверху) —\nздесь появятся ваши треки.\n\n"
                                                         "Или добавьте песню из своих файлов: «+ Свои файлы»."))
@@ -247,7 +299,8 @@ void Library::paintListBoxItem (int index, juce::Graphics& g, int w, int h, bool
         g.drawText (s.expanded ? u8 ("▾") : u8 ("▸"), 4, 0, 18, h, juce::Justification::centred);
         g.setColour (text);
         g.setFont (juce::FontOptions (15.0f, juce::Font::bold));
-        g.drawText ((s.fav ? u8 ("★ ") : juce::String()) + s.title, 26, 4, w - 100, h / 2 - 2, juce::Justification::bottomLeft, true);
+        g.drawText (s.title, 26, 4, w - 100 - zone, h / 2 - 2, juce::Justification::bottomLeft, true);
+        icon (w - 86 - zone, s.fav ? u8 ("★") : u8 ("☆"), s.fav ? accent : muted);
         juce::StringArray facts;
         if (s.at > 0)
             facts.add (juce::Time ((juce::int64) (s.at * 1000.0)).formatted ("%d.%m.%Y"));
@@ -257,7 +310,7 @@ void Library::paintListBoxItem (int index, juce::Graphics& g, int w, int h, bool
             facts.add (s.key);
         g.setFont (juce::FontOptions (12.0f));
         g.setColour (muted);
-        g.drawText (facts.joinIntoString (u8 (" · ")), 26, h / 2 + 3, w - 100, h / 2 - 6, juce::Justification::topLeft, true);
+        g.drawText (facts.joinIntoString (u8 (" · ")), 26, h / 2 + 3, w - 100 - zone, h / 2 - 6, juce::Justification::topLeft, true);
         auto local = s.localCount();
         g.setColour (local > 0 ? good : muted);
         g.drawText (local > 0 ? u8 ("скачано ") + juce::String (local) : juce::String (s.sets.size()) + u8 (" вар."),
@@ -329,6 +382,12 @@ void Library::listBoxItemClicked (int index, const juce::MouseEvent& e)
     if (row.set == -1)
     {
         auto& s = all[(size_t) row.song];
+        if (x >= w - 86 - zone && x < w - 86)
+        {
+            if (onFavorite)
+                onFavorite (s.id, ! s.fav);
+            return;
+        }
         s.expanded = ! s.expanded;
         rebuild();
         list.selectRow (index);
@@ -415,6 +474,11 @@ void Library::menuFor (int index)
     if (row.set == -1)
     {
         auto& s = all[(size_t) row.song];
+        m.addItem (s.fav ? u8 ("Убрать из избранного") : u8 ("★ В избранное"), [this, id = s.id, on = ! s.fav] {
+            if (onFavorite)
+                onFavorite (id, on);
+        });
+        m.addSeparator();
         for (auto& e : s.sets)
             m.addItem ((e.local ? u8 ("Открыть: ") : u8 ("Скачать и открыть: ")) + e.label,
                        [this, id = e.id] { if (onOpen) onOpen (id); });

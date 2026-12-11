@@ -39,10 +39,6 @@ private:
     bool sessionDirty = false;
     std::unique_ptr<juce::FileChooser> chooser;
 
-    // убранная дорожка -- вернуть одной кнопкой
-    std::optional<Lane> undoLane;
-    int undoIndex = 0;
-
     // верх
     juce::Label logo, songTitle, setPos;
     juce::TextButton accountBtn, audioBtn, hideLibBtn;
@@ -57,7 +53,6 @@ private:
     juce::Label metroLabel, masterLabel;
     // низ
     juce::Label status;
-    juce::TextButton undoBtn;
     bool libraryShown = true;
 
     void timerCallback() override;
@@ -67,6 +62,7 @@ private:
     void rebuildLibrary();
     void connect();
     void sync();
+    void setFavorite (const juce::String& songId, bool on);
     void download (const juce::String& id, bool openAfter);
     void open (const juce::String& id);
     void removeLocal (const juce::String& id);
@@ -78,8 +74,7 @@ private:
     void addLaneMenu();
     void addLanes (const std::vector<Lane>& lanes);
     void addFiles();
-    void removeLane (int index);
-    void restoreLane();
+    void applyLanes();
     void resetLanes();
     void saveSession();
 

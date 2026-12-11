@@ -233,12 +233,16 @@ forgot_limiter = auth.AttemptLimiter(max_attempts=3, window=3600)
 # и только туда, где она что-то читает: список треков, файлы, доли и темп.
 # Платить, менять аккаунт и удалять токеном нельзя.
 APP_TOKEN_PATHS = re.compile(r"^/api/(app/library|studio/file/[^/]+/[^/]+|studio/[^/]+/analysis)$")
+APP_TOKEN_POSTS = re.compile(r"^/api/job/[0-9a-f]{32}/favorite$")   # звёздочка из программы
 
 
 def _app_token_user(request: Request) -> str | None:
     header = request.headers.get("authorization", "")
-    if not header.lower().startswith("bearer nx_") or request.method != "GET" \
-            or not APP_TOKEN_PATHS.match(request.url.path):
+    if not header.lower().startswith("bearer nx_"):
+        return None
+    path = request.url.path
+    if not ((request.method == "GET" and APP_TOKEN_PATHS.match(path))
+            or (request.method == "POST" and APP_TOKEN_POSTS.match(path))):
         return None
     return storage.app_token_user(hashlib.sha256(header[7:].strip().encode()).hexdigest())
 
@@ -2144,7 +2148,11 @@ def api_app_library(request: Request):
                       "stems": sets,
                       "extras": [{"name": x["name"], "label": x.get("label") or x["name"], "url": x["url"],
                                   "for": x.get("for", "")} for x in view["extras"]]})
-    return {"songs": songs, "email": user.email or ""}
+    ids = {s["id"] for s in songs}
+    playlists = [{"id": p["id"], "name": p["name"],
+                  "items": [i for i in p.get("items") or [] if i.get("job") in ids]}
+                 for p in storage.prefs(user.id).get("playlists") or []]
+    return {"songs": songs, "playlists": playlists, "email": user.email or ""}
 
 
 HIDDEN_MODES = ("wav", "karaoke")   # служебные задачи: результат -- у версии трека-родителя

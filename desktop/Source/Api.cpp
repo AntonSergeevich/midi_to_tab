@@ -53,6 +53,25 @@ juce::var Api::get (const juce::String& path, juce::String& error, int* statusOu
     return juce::JSON::parse (body);
 }
 
+juce::var Api::post (const juce::String& path, const juce::StringPairArray& form, juce::String& error)
+{
+    int status = 0;
+    auto url = juce::URL (base + path);
+    for (auto& k : form.getAllKeys())
+        url = url.withParameter (k, form[k]);
+    auto stream = url.createInputStream (juce::URL::InputStreamOptions (juce::URL::ParameterHandling::inPostData)
+                                             .withExtraHeaders (headers())
+                                             .withConnectionTimeoutMs (15000)
+                                             .withStatusCode (&status));
+    auto body = stream != nullptr ? stream->readEntireStreamAsString() : juce::String();
+    if (status != 200)
+    {
+        error = errorOf (body, status);
+        return {};
+    }
+    return juce::JSON::parse (body);
+}
+
 bool Api::download (const juce::String& path, const juce::File& target, juce::String& error,
                     const std::function<void (float)>& progress)
 {

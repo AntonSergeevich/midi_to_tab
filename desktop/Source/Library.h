@@ -34,6 +34,7 @@ public:
 
     std::function<void (const juce::String&)> onOpen, onDownload, onRemove, onAddToSetlist, onAddToSession;
     std::function<void()> onSync, onOwnFiles, onSetlistChanged;
+    std::function<void (const juce::String& songId, bool on)> onFavorite;
 
     void setSongs (std::vector<SongEntry> songs);
     std::vector<SongEntry>& songs() { return all; }
@@ -44,6 +45,7 @@ public:
     void setConnected (bool yes);
 
     juce::StringArray setlist;                   // ключи наборов по порядку
+    void setPlaylists (std::vector<Playlist> lists);
     void showSetlist (bool yes);
     void refresh();
 
@@ -63,6 +65,9 @@ private:
     juce::TextButton libTab, setTab, syncBtn, ownBtn, addOpenBtn;
     juce::TextEditor search;
     juce::ToggleButton onlyLocal;
+    juce::ComboBox filter;                       // все / избранное / плейлист с сайта
+    std::vector<Playlist> playlists;
+    juce::String filterKey = "all";              // all, fav, pl:<id>
     juce::ListBox list { "library", this };
     juce::Label empty;
 

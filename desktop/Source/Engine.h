@@ -7,10 +7,11 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "Store.h"
 
-// Звук: дорожки читаются с диска с запасом вперёд (в памяти -- секунды, а
-// не вся песня: на слабом ноутбуке это главное), каждая -- на свой выход
-// звуковой карты. Метроном -- по долям самой песни, на свой выход (ушные
-// мониторы). Всё в одном потоке звука -- щелчок идёт с музыкой сэмпл в сэмпл.
+// Звук: дорожка -- это куски файлов на ленте. Каждый кусок читается с диска
+// с запасом вперёд (в памяти -- секунды, а не песня: на слабом ноутбуке это
+// главное) и заранее стоит на своём начале, поэтому стыки звучат без
+// провала. Дорожка -- через свою обработку на свой выход карты. Метроном --
+// по долям песни, на свой выход (ушные мониторы). Всё в одном потоке звука.
 class Engine : public juce::AudioIODeviceCallback
 {
 public:
@@ -20,7 +21,7 @@ public:
     juce::AudioDeviceManager devices;
     juce::AudioFormatManager formats;
 
-    // Источник дорожки: диск с запасом вперёд, а начало петли -- в памяти,
+    // Источник куска: диск с запасом вперёд, а начало петли -- в памяти,
     // чтобы прыжок в начало петли звучал без провала
     struct Feeder : public juce::PositionableAudioSource
     {
@@ -37,23 +38,45 @@ public:
         bool isLooping() const override { return false; }
     };
 
-    struct Track
+    struct Clip
     {
-        juce::String name;
-        juce::File file;
+        ClipSpec spec;
+        double sourceRate = 44100;
+        juce::int64 length = 0;                  // сэмплов в файле
         std::unique_ptr<juce::AudioFormatReaderSource> reader;
-        std::unique_ptr<juce::BufferingAudioSource> buffer;   // чтение с диска с запасом вперёд
+        std::unique_ptr<juce::BufferingAudioSource> disk;
         std::unique_ptr<Feeder> feeder;
         std::unique_ptr<juce::ResamplingAudioSource> resampler;
-        double sourceRate = 44100;
-        juce::int64 lengthSamples = 0;
-        double seconds() const { return (double) lengthSamples / sourceRate; }
+        juce::int64 nextDev = -1;                // какой сэмпл ленты кусок отдаст следующим; -1 -- отыграл
+    };
+
+    // Обработка дорожки (поток звука): фильтры, компрессор, реверберация
+    struct FxDsp
+    {
+        juce::IIRFilter filters[8][2];
+        int count = 0;
+        bool compOn = false, revOn = false;
+        float threshold = 0, ratio = 1, makeup = 1, env = 0, attack = 0, release = 0;
+        juce::Reverb reverb;
+        void configure (const FxSpec& spec, double rate);
+        void process (juce::AudioBuffer<float>& b, int n);
+    };
+
+    struct Track
+    {
+        juce::int64 uid = 0;
+        std::vector<std::unique_ptr<Clip>> clips;
         std::atomic<float> gain { 1.0f }, pan { 0.0f };
         std::atomic<bool> mute { false }, solo { false };
         std::atomic<int> outFirst { 0 };         // первый канал выхода (с нуля)
         std::atomic<bool> outStereo { true };
         std::atomic<float> levelL { 0.0f }, levelR { 0.0f };   // для индикатора
-        bool ended = false;
+        juce::SpinLock fxLock;
+        FxSpec fxSpec;
+        std::atomic<int> fxVersion { 0 };
+        int fxApplied = -1;
+        FxDsp fx;
+        double end() const;
         Route route() const { return { outFirst.load(), outStereo.load() }; }
         void setRoute (Route r) { outFirst = r.first; outStereo = r.stereo; }
     };
@@ -61,12 +84,18 @@ public:
     // С потока интерфейса. Дорожки, которые не открылись, -- в error.
     bool load (const std::vector<Lane>& lanes, const std::vector<double>& beats,
                const std::vector<double>& downbeats, juce::String& error);
+    // Дорожки после правки (куски, порядок, добавили, убрали): звук узнаёт
+    // дорожки по uid и не перечитывает то, что не менялось
+    void update (std::vector<Lane> lanes, juce::String& error);
+    // Громкость, панорама, M/S, выход, обработка -- без перестройки
+    void setParams (int index, const Lane& lane);
     bool addTrack (const Lane& lane, juce::String& error);
     void removeTrack (int index);
     void unload();
     void setBeats (const std::vector<double>& beats, const std::vector<double>& downbeats);
     const std::vector<std::unique_ptr<Track>>& tracks() const { return list; }
-    std::vector<Lane> lanes() const;
+    const std::vector<Lane>& lanes() const { return model; }
+    double fileSeconds (const juce::File& f);
 
     void play();
     void pause();
@@ -96,7 +125,7 @@ public:
     void testRoute (Route r);
 
     void prepare (double sampleRate, int maxBlock);
-    void waitReady();                            // начало у всех дорожек прочитано с диска
+    void waitReady();                            // ближние куски прочитаны с диска
     int outputCount() const;                     // сколько выходов у карты сейчас включено
     juce::StringArray outputNames() const;       // как их называет карта
 
@@ -110,13 +139,15 @@ private:
     juce::TimeSliceThread readAhead { "naslux read-ahead" };
     juce::CriticalSection lock;
     std::vector<std::unique_ptr<Track>> list;
+    std::vector<Lane> model;
+    std::map<juce::String, double> lengths;      // длина файлов, секунды
     std::vector<double> beats, downbeats;
     int perBar = 4;
     std::atomic<bool> playing { false };
     std::atomic<double> playPos { 0 };
     double total = 0, rate = 44100;
     int blockMax = 512;
-    juce::AudioBuffer<float> scratch;
+    juce::AudioBuffer<float> scratch, clipBuf;
     std::atomic<double> loopFrom { 0 }, loopTo { 0 };
     double headsAt = -1;                         // где начало петли в памяти
 
@@ -137,12 +168,17 @@ private:
     juce::int64 countStep = 0;
     int countClicks = 0;
 
-    std::unique_ptr<Track> open (const Lane& lane, juce::String& error);
-    void loadHead (Track& t, double from, juce::AudioBuffer<float>& out, juce::int64& start, juce::int64& len);
+    std::unique_ptr<Clip> openClip (const juce::File& file, juce::String& error);
+    void loadHead (Clip& c, double from, double to);
+    void positionClip (Clip& c, double seconds, bool flush);
+    void applyParams (Track& t, const Lane& lane);
+    void fillClips (std::vector<Lane>& lanes);
+    void recomputeTotal();
     void findNextBeat (double at);
     void startClick (Click& c, bool accent, Route r, float gain);
     void renderClick (Click& c, float* const* out, int numOut, int offset, int count);
     void placeClicks (float* const* out, int numOut, double from, int numSamples);
     void seekLocked (double seconds, bool flush = true);
+    void renderTrack (Track& t, juce::int64 from, int n);
     void writeTrack (float* const* out, int numOut, const Track& t, const juce::AudioBuffer<float>& src, int n, float g);
 };

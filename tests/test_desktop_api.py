@@ -1,6 +1,7 @@
 """Программа NASLUX для Windows (desktop/): вход по коду с сайта, свой
 токен, список треков с дорожками и скачивание файлов этим токеном."""
 
+import json
 import os
 
 from tests.test_studio import studio_app  # noqa: F401 -- фикстура
@@ -42,6 +43,14 @@ def test_app_logs_in_by_code_lists_tracks_and_downloads_with_its_token(studio_ap
     assert stems["parts"] == "minus" and stems["version"] == "create_1.mp3"
     url = stems["files"][0]["url"]
     assert desk.get(url, headers=auth).content == b"ID3voc"
+
+    # избранное и плейлисты сайта -- в программе; звёздочку можно поставить оттуда
+    client.post("/api/me/playlists", data={"data": json.dumps([{"id": "abcd", "name": "Концерт",
+                                                                "items": [{"job": song, "file": "create_1.mp3"}]}])})
+    lib = desk.get("/api/app/library", headers=auth).json()
+    assert lib["playlists"] == [{"id": "abcd", "name": "Концерт", "items": [{"job": song, "file": "create_1.mp3"}]}]
+    assert desk.post(f"/api/job/{song}/favorite", data={"on": "true"}, headers=auth).json()["fav"] is True
+    assert desk.get("/api/app/library", headers=auth).json()["songs"][0]["fav"] is True
 
     # токеном -- только читать: ни оплатить, ни удалить, ни узнать аккаунт
     assert desk.get("/api/me", headers=auth).json().get("email") in (None, "")

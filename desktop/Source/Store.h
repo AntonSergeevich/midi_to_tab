@@ -24,13 +24,61 @@ struct Route
     }
 };
 
+// Кусок на дорожке: какой файл, где на ленте его 0:00 (offset) и какая
+// часть файла звучит (trimStart..trimEnd, секунды файла)
+struct ClipSpec
+{
+    juce::File file;
+    double offset = 0, trimStart = 0, trimEnd = 0;
+    double start() const { return offset + trimStart; }
+    double end() const { return offset + trimEnd; }
+    bool operator== (const ClipSpec& o) const
+    {
+        return file == o.file && std::abs (offset - o.offset) < 1e-6 && std::abs (trimStart - o.trimStart) < 1e-6
+               && std::abs (trimEnd - o.trimEnd) < 1e-6;
+    }
+    bool operator!= (const ClipSpec& o) const { return ! (*this == o); }
+};
+
+// Обработка дорожки: готовая настройка (как «Эффекты» на сайте) и ручки
+struct FxSpec
+{
+    int preset = 0;                              // 0 нет, 1 чистый голос, 2 студия, 3 зал, 4 радио, 5 мягкий инструмент
+    float low = 0, mid = 0, high = 0;            // дБ: низ 120 Гц, середина 1 кГц, верх 8 кГц
+    float reverb = 0;                            // 0..1
+    bool comp = false;
+    bool active() const
+    {
+        return preset != 0 || std::abs (low) > 0.05f || std::abs (mid) > 0.05f || std::abs (high) > 0.05f
+               || reverb > 0.005f || comp;
+    }
+    bool operator== (const FxSpec& o) const
+    {
+        using juce::exactlyEqual;
+        return preset == o.preset && exactlyEqual (low, o.low) && exactlyEqual (mid, o.mid) && exactlyEqual (high, o.high)
+               && exactlyEqual (reverb, o.reverb) && comp == o.comp;
+    }
+    static juce::StringArray presetNames()
+    {
+        return { juce::String::fromUTF8 ("Без обработки"), juce::String::fromUTF8 ("Чистый голос"),
+                 juce::String::fromUTF8 ("Студия"), juce::String::fromUTF8 ("Зал"),
+                 juce::String::fromUTF8 ("Радио"), juce::String::fromUTF8 ("Мягкий инструмент") };
+    }
+};
+
 struct Lane
 {
+    juce::int64 uid = 0;                         // чтобы звук узнавал дорожку после правок
     juce::String label;
-    juce::File file;
+    juce::File file;                             // исходный файл (для «как скачано»)
     float gain = 1.0f, pan = 0.0f;
     bool mute = false, solo = false;
     Route out;
+    int height = 76;
+    std::vector<ClipSpec> clips;                 // пусто и cut == false -- весь файл с 0:00
+    bool cut = false;                            // куски уже заданы: пусто -- значит, всё удалили
+    FxSpec fx;
+    static juce::int64 newUid() { return juce::Random::getSystemRandom().nextInt64() & 0x7fffffffffffLL; }
 };
 
 struct LocalSong
@@ -55,6 +103,13 @@ struct RemoteItem
     juce::StringArray labels, urls, names;
     double at = 0;
     juce::String id() const { return songId + "/" + setId; }
+};
+
+struct Playlist
+{
+    juce::String id, name;
+    juce::StringArray songs;                     // id песен по порядку (повторы убраны)
+    juce::StringArray files;                     // какая версия песни в плейлисте
 };
 
 struct RemoteSong
@@ -92,10 +147,15 @@ public:
     static std::vector<Lane> loadSession (const LocalSong& song);
     static void saveSession (const LocalSong& song, const std::vector<Lane>& lanes);
 
+    // Избранное своих песен (песни сайта -- звёздочка на сайте)
+    juce::StringArray loadFavorites() const;
+    void saveFavorites (const juce::StringArray& ids) const;
+
     // Сет-лист: ключи песен (songId/setId) по порядку
     juce::StringArray loadSetlist() const;
     void saveSetlist (const juce::StringArray& ids) const;
 
     // Ответ /api/app/library -> песни сайта с наборами
     static std::vector<RemoteSong> parseLibrary (const juce::var& library);
+    static std::vector<Playlist> parsePlaylists (const juce::var& library);
 };

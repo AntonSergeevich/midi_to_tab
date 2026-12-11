@@ -2,7 +2,7 @@
 # Сборка: cmake -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build --config Release
 # JUCE скачивается сам; свой путь к JUCE -- -DJUCE_DIR=/path/to/JUCE.
 cmake_minimum_required(VERSION 3.22)
-project(NasluxStage VERSION 0.2.0)
+project(NasluxStage VERSION 0.3.0)
 set(CMAKE_CXX_STANDARD 17)
 # Windows: среда выполнения C++ -- внутри .exe, ставить ничего не нужно
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
@@ -21,7 +21,7 @@ endif()
 juce_add_gui_app(NasluxStage
   PRODUCT_NAME "NASLUX Stage"
   COMPANY_NAME "NASLUX"
-  VERSION 0.2.0)
+  VERSION 0.3.0)
 
 target_sources(NasluxStage PRIVATE
   Source/Main.cpp Source/Api.cpp Source/Store.cpp Source/Engine.cpp Source/Library.cpp Source/Board.cpp Source/MainComponent.cpp)

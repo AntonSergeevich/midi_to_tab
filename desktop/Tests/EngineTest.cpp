@@ -11,6 +11,19 @@ static void check (bool ok, const char* what)
         ++failures;
 }
 
+static juce::File writeRamp (const juce::File& dir, const char* name, double seconds)
+{
+    // значение = секунда файла / 10: по звуку видно, какое место файла играет
+    auto f = dir.getChildFile (name);
+    juce::WavAudioFormat wav;
+    std::unique_ptr<juce::AudioFormatWriter> w (wav.createWriterFor (new juce::FileOutputStream (f), 44100, 2, 24, {}, 0));
+    juce::AudioBuffer<float> b (2, (int) (44100 * seconds));
+    for (int i = 0; i < b.getNumSamples(); ++i)
+        b.setSample (0, i, (float) (i / 44100.0 / 10.0)), b.setSample (1, i, (float) (i / 44100.0 / 10.0));
+    w->writeFromAudioSampleBuffer (b, 0, b.getNumSamples());
+    return f;
+}
+
 static juce::File writeWav (const juce::File& dir, const char* name, float value, double seconds)
 {
     auto f = dir.getChildFile (name);
@@ -112,8 +125,11 @@ int main()
         juce::String err;
         e.load (shortLanes, {}, {}, err);
         e.prepare (48000, 480);
-        e.tracks()[0]->setRoute ({ 3, false });  // A -> только выход 4
-        e.tracks()[1]->pan = -1.0f;              // B -- только левый
+        auto l0 = e.lanes()[0], l1 = e.lanes()[1];
+        l0.out = { 3, false };                   // A -> только выход 4
+        l1.pan = -1.0f;                          // B -- только левый
+        e.setParams (0, l0);
+        e.setParams (1, l1);
         e.play();
         Render r (e, 0.5);
         check (std::abs (r.ch[3][10000] - 0.5f) < 0.01f && std::abs (r.ch[2][10000]) < 0.001f, "моно-выход 4");
@@ -151,6 +167,55 @@ int main()
         check (e.position() >= 1.0 && e.position() < 1.5 && e.isPlaying(), "петля крутится");
     }
     {
+        // куски: разрезали, второй кусок сдвинули -- играет нужное место файла
+        Lane lane;
+        lane.label = "R";
+        lane.file = writeRamp (dir, "ramp.wav", 4.0);
+        lane.clips = { { lane.file, 0.0, 0.0, 1.0 }, { lane.file, 1.5, 1.0, 2.0 } };
+        Engine e;
+        juce::String err;
+        e.load ({ lane }, {}, {}, err);
+        e.prepare (48000, 480);
+        check (std::abs (e.length() - 3.5) < 1e-6, "длина -- по концу последнего куска");
+        e.play();
+        Render r (e, 3.0);
+        auto at = [&r] (double t) { return r.ch[0][(size_t) (t * 48000)]; };
+        check (std::abs (at (0.5) - 0.05f) < 0.002f, "первый кусок -- с начала файла");
+        check (std::abs (at (1.8)) < 1e-4f, "между кусками -- тишина");
+        check (std::abs (at (2.7) - 0.12f) < 0.002f, "второй кусок: 2.7 с ленты = 1.2 с файла");
+        // правка на ходу: второй кусок -- вплотную к первому
+        auto lanes = e.lanes();
+        lanes[0].clips[1].offset = 0.0;
+        e.update (lanes, err);
+        e.setPosition (1.5);
+        Render r2 (e, 0.3);
+        check (std::abs (r2.ch[0][(size_t) (0.1 * 48000)] - 0.16f) < 0.002f, "сдвинутый кусок играет с нового места");
+        check (e.tracks()[0]->clips.size() == 2, "кусок не открывался заново");
+        // все куски удалили -- дорожка пустая, а не «весь файл» заново
+        auto none = e.lanes();
+        none[0].clips.clear();
+        e.update (none, err);
+        check (e.lanes()[0].clips.empty() && e.tracks()[0]->clips.empty(), "удалённые куски не возвращаются");
+    }
+    {
+        // обработка: «Радио» срезает низ -- постоянный сигнал гаснет
+        Lane lane;
+        lane.file = writeWav (dir, "dc.wav", 0.5f, 3.0);
+        lane.fx.preset = 4;
+        Engine e;
+        juce::String err;
+        e.load ({ lane }, {}, {}, err);
+        e.prepare (48000, 480);
+        e.play();
+        Render r (e, 1.0);
+        check (r.peak (0, 0.5, 1.0) < 0.01f, "«Радио» -- низ срезан");
+        auto plain = e.lanes()[0];
+        plain.fx = {};
+        e.setParams (0, plain);
+        Render r2 (e, 0.3);
+        check (std::abs (r2.ch[0][10000] - 0.5f) < 0.01f, "обработку сняли -- звук как есть");
+    }
+    {
         // проверка выхода без песни
         Engine e;
         e.prepare (48000, 480);
@@ -174,6 +239,11 @@ int main()
         auto back = Store::loadSession (song);
         check (back.size() == 1 && std::abs (back[0].gain - 0.5f) < 1e-4f && back[0].out.first == 2 && ! back[0].out.stereo,
                "убранная дорожка не вернулась, громкость и выход -- те же");
+        changed[0].clips.clear();
+        changed[0].cut = true;
+        Store::saveSession (song, changed);
+        auto empty = Store::loadSession (song);
+        check (empty.size() == 1 && empty[0].cut && empty[0].clips.empty(), "пустая дорожка так и сохранилась");
         Store::setTempo (song, 100.0, 0.3, 3);
         check (std::abs (song.beats[1] - song.beats[0] - 0.6) < 1e-6 && std::abs (song.downbeats[1] - song.downbeats[0] - 1.8) < 1e-6
                    && std::any_of (song.downbeats.begin(), song.downbeats.end(), [] (double d) { return std::abs (d - 0.3) < 1e-6; }),
