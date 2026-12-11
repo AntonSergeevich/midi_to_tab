@@ -920,15 +920,18 @@ void Board::resized()
     zoomIn.setBounds (bottom.removeFromRight (32).reduced (2, 3));
     zoomOut.setBounds (bottom.removeFromRight (32).reduced (2, 3));
     bottom.removeFromRight (6);
-    auto tools = bottom.removeFromLeft (juce::jmin (bottom.getWidth() - 120, 700));
-    std::pair<juce::TextButton*, int> sizes[] = { { &splitBtn, 104 }, { &copyBtn, 96 }, { &cutBtn, 86 }, { &pasteBtn, 82 },
-                                                 { &delBtn, 78 }, { &clearBtn, 132 }, { &undoBtn, 36 }, { &redoBtn, 36 } };
-    int total = 0;
-    for (auto& [b, w] : sizes)
-        total += w;
-    auto k = juce::jmin (1.0f, (float) tools.getWidth() / (float) total);
-    for (auto& [b, w] : sizes)
-        b->setBounds (tools.removeFromLeft ((int) (w * k)).reduced (2, 3));
+    // узкое окно -- короткие подписи (полные -- во всплывающих подсказках)
+    auto narrow = bottom.getWidth() < 790;
+    struct T { juce::TextButton* b; const char* full; const char* brief; int w, wb; };
+    T tools[] = { { &splitBtn, "✂ Разрезать", "✂", 104, 36 }, { &copyBtn, "Копировать", "Копия", 96, 62 },
+                  { &cutBtn, "Вырезать", "Вырез", 86, 60 }, { &pasteBtn, "Вставить", "Вставка", 82, 72 },
+                  { &delBtn, "Удалить", "Удалить", 78, 70 }, { &clearBtn, "Снять выделение", "Снять", 132, 58 },
+                  { &undoBtn, "↶", "↶", 36, 34 }, { &redoBtn, "↷", "↷", 36, 34 } };
+    for (auto& t : tools)
+    {
+        t.b->setButtonText (u8 (narrow ? t.brief : t.full));
+        t.b->setBounds (bottom.removeFromLeft (narrow ? t.wb : t.w).reduced (2, 3));
+    }
     hScroll.setBounds (bottom.reduced (6, 10));
     auto top = r.removeFromTop (rulerHeight);
     view.setBounds (r);

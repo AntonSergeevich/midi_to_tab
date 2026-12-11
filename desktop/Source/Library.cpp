@@ -299,7 +299,7 @@ void Library::paintListBoxItem (int index, juce::Graphics& g, int w, int h, bool
         g.drawText (s.expanded ? u8 ("▾") : u8 ("▸"), 4, 0, 18, h, juce::Justification::centred);
         g.setColour (text);
         g.setFont (juce::FontOptions (15.0f, juce::Font::bold));
-        g.drawText (s.title, 26, 4, w - 100 - zone, h / 2 - 2, juce::Justification::bottomLeft, true);
+        g.drawText (s.title, 26, 4, w - 26 - 90 - zone, h / 2 - 2, juce::Justification::bottomLeft, true);
         icon (w - 86 - zone, s.fav ? u8 ("★") : u8 ("☆"), s.fav ? accent : muted);
         juce::StringArray facts;
         if (s.at > 0)
@@ -310,7 +310,7 @@ void Library::paintListBoxItem (int index, juce::Graphics& g, int w, int h, bool
             facts.add (s.key);
         g.setFont (juce::FontOptions (12.0f));
         g.setColour (muted);
-        g.drawText (facts.joinIntoString (u8 (" · ")), 26, h / 2 + 3, w - 100 - zone, h / 2 - 6, juce::Justification::topLeft, true);
+        g.drawText (facts.joinIntoString (u8 (" · ")), 26, h / 2 + 3, w - 26 - 90 - zone, h / 2 - 6, juce::Justification::topLeft, true);
         auto local = s.localCount();
         g.setColour (local > 0 ? good : muted);
         g.drawText (local > 0 ? u8 ("скачано ") + juce::String (local) : juce::String (s.sets.size()) + u8 (" вар."),
