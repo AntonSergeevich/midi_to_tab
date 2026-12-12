@@ -3016,8 +3016,9 @@ def studio_mix_page(job_id: str) -> HTMLResponse:
 
 @app.post("/api/studio/{job_id}/shift")
 def api_studio_shift(job_id: str, request: Request, file: str = Form(""),
-                     semitones: int = Form(0), tempo: float = Form(100)):
-    """Темп и тональность любой готовой версии -- на своём сервере, бесплатно."""
+                     semitones: int = Form(0), tempo: float = Form(100), fmt: str = Form("mp3")):
+    """Темп и тональность любой готовой версии -- на своём сервере, бесплатно.
+    fmt=wav -- результат в WAV (44,1 кГц / 24 бит), иначе MP3."""
     user = current_user(request)
     parent = storage.job(job_id)
     if (not parent or parent.user_id != user.id
@@ -3037,11 +3038,15 @@ def api_studio_shift(job_id: str, request: Request, file: str = Form(""),
         raise HTTPException(400, "Сдвиньте тон или темп")
     # Сдвиг партии -- к её треку, а не к работе «Партии»
     owner = (parent.settings or {}).get("from") or job_id
-    what = "Все дорожки" if file == "*" else studio.label_of((parent.settings or {}).get("mode", ""), file)
+    minus = (parent.settings or {}).get("parts") == "minus"
+    labels = {f["name"]: f.get("label") or f["name"] for f in parent_files}
+    what = (("Минус и голос" if minus else "Все дорожки") if file == "*"
+            else labels.get(file) if minus else studio.label_of((parent.settings or {}).get("mode", ""), file))
+    fmt = "wav" if fmt == "wav" else "mp3"
     job = storage.create_job(user.id, parent.filename, {
         "kind": "studio", "mode": "shift", "title": "Темп и тональность", "from": owner,
-        "variant": f"{what} · {studio.shift_label(semitones, rate)}",
-        "engine": "local", "semitones": semitones, "tempo": rate, "charged": 0,
+        "variant": f"{what} · {studio.shift_label(semitones, rate)}" + (" · WAV" if fmt == "wav" else ""),
+        "engine": "local", "semitones": semitones, "tempo": rate, "charged": 0, "fmt": fmt,
         "shiftOf": job_id, "shiftFile": file,
         **({"batch": [{"name": f["name"], "label": f.get("label") or f["name"]} for f in parent_files]}
            if file == "*" else {})})
@@ -3804,6 +3809,18 @@ def api_studio_file(job_id: str, name: str, request: Request, dl: int = 0, fmt: 
                             media_type="audio/midi" if safe.endswith(".mid") else "application/zip")
     extra = next((x for x in (job.result or {}).get("extras") or [] if x["name"] == safe), None)
     label = extra["label"] if extra else studio.label_of((job.settings or {}).get("mode", ""), safe)
+    if safe.endswith(".wav") and fmt == "mp3":
+        # «Скачать MP3» у WAV-версии (12.12): копия на лету, сразу стирается
+        handle, temp = tempfile.mkstemp(prefix="ver-", suffix=".mp3")
+        os.close(handle)
+        try:
+            studio.mp3_copy(path, temp)
+        except Exception:
+            os.remove(temp)
+            raise HTTPException(500, "Не получилось сделать MP3 — попробуйте ещё раз или скачайте WAV")
+        parent = storage.job((job.settings or {}).get("from") or "") or job
+        return FileResponse(temp, media_type="audio/mpeg", filename=download_name(parent.filename, label, ".mp3"),
+                            background=BackgroundTask(os.remove, temp))
     if safe.endswith(".wav"):
         return FileResponse(path, media_type="audio/wav", filename=download_name(job.filename, f"{label} WAV", ".wav"))
     if fmt == "wav" and safe.endswith((".mp3", ".flac", ".ogg", ".m4a")):

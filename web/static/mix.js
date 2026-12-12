@@ -1181,6 +1181,27 @@ async function waitShift(id) {
   $('shiftBtn').disabled = false;
 }
 
+// Сдвиг тональности словами (12.12: «показывает 1 — непонятно, полутон или
+// тон»): «+2 полутона = 1 тон выше»
+function toneText(t) {
+  const n = Math.abs(Number(t) || 0);
+  if (!n) return 'без сдвига';
+  const semis = n === 1 ? 'полутон' : n < 5 ? 'полутона' : 'полутонов';
+  const whole = Math.floor(n / 2);
+  const tones = n % 2 ? `${whole || ''}½ тона` : `${whole} ${whole === 1 ? 'тон' : 'тона'}`;
+  return `${t > 0 ? '+' : '−'}${n} ${semis} = ${tones} ${t > 0 ? 'выше' : 'ниже'}`;
+}
+function shiftFormat() {
+  const saved = localStorage.getItem('shiftFmt') === 'wav' ? 'wav' : 'mp3';
+  document.querySelectorAll('input[name="shiftFmt"]').forEach((r) => { r.checked = r.value === saved; });
+}
+function chosenFormat() {
+  const r = document.querySelector('input[name="shiftFmt"]:checked');
+  const fmt = r && r.value === 'wav' ? 'wav' : 'mp3';
+  localStorage.setItem('shiftFmt', fmt);
+  return fmt;
+}
+
 function askShift() {
   return new Promise((resolve) => {
     const modal = $('shiftModal');
@@ -1192,7 +1213,7 @@ function askShift() {
     const sync = () => {
       const tone = Number($('shiftTone').value);
       const rate = Number($('shiftTempo').value);
-      $('shiftToneVal').textContent = tone > 0 ? `+${tone}` : String(tone);
+      $('shiftToneVal').textContent = toneText(tone);
       $('shiftTempoVal').textContent = `${rate}%`;
       const now = [orig.key, orig.bpm ? `${orig.bpm} BPM` : ''].filter(Boolean).join(' · ');
       const next = [transpose(orig.key, tone), orig.bpm ? `${Math.round(orig.bpm * rate / 100)} BPM` : '']
@@ -1203,12 +1224,13 @@ function askShift() {
     };
     $('shiftTone').value = shifted ? shifted.shift.semitones || 0 : 0;
     $('shiftTempo').value = shifted ? Math.round((shifted.shift.tempo || 1) * 100) : 100;
+    shiftFormat();
     modal.oninput = sync;
     sync();
     modal.hidden = false;
     $('shiftOk').onclick = () => {
       modal.hidden = true;
-      resolve({ semitones: $('shiftTone').value, tempo: $('shiftTempo').value });
+      resolve({ semitones: $('shiftTone').value, tempo: $('shiftTempo').value, fmt: chosenFormat() });
     };
     $('shiftCancel').onclick = () => { modal.hidden = true; resolve(null); };
   });
@@ -1223,6 +1245,7 @@ $('shiftBtn').addEventListener('click', async () => {
   form.append('file', base.file);
   form.append('semitones', choice.semitones);
   form.append('tempo', choice.tempo);
+  form.append('fmt', choice.fmt);
   const response = await fetch(`/api/studio/${base.id}/shift`, { method: 'POST', body: form });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) { toast(data.detail || 'Не получилось запустить'); return; }

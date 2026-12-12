@@ -941,8 +941,11 @@ def shift_audio(source: str, target: str, semitones: int, tempo: float) -> None:
     передискретизация (asetrate) и выравнивание длины atempo."""
     ratio = 2 ** (semitones / 12)
     good = f"rubberband=pitch={ratio:.6f}:tempo={tempo:.4f}"
+    # WAV (12.12: «темп и тон нужны и в WAV») -- 44,1 кГц / 24 бит, как
+    # «Скачать WAV»: без второго сжатия после сдвига
+    codec = ["-c:a", "pcm_s24le"] if target.lower().endswith(".wav") else ["-b:a", "256k"]
     try:
-        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", source, "-af", good, "-b:a", "256k", target],
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", source, "-ar", "44100", "-af", good, *codec, target],
                        check=True, timeout=600, capture_output=True)
         return
     except subprocess.CalledProcessError:
@@ -958,7 +961,7 @@ def shift_audio(source: str, target: str, semitones: int, tempo: float) -> None:
     chain.append(f"atempo={speed:.5f}")
     filters = f"asetrate=44100*{ratio:.6f},aresample=44100," + ",".join(chain)
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", source, "-ar", "44100", "-af", filters,
-                    "-b:a", "256k", target], check=True, timeout=600)
+                    *codec, target], check=True, timeout=600)
 
 
 def shift_label(semitones: int, tempo: float) -> str:
@@ -1082,6 +1085,13 @@ def wav_copy(source: str, target: str) -> str:
     вернуть, зато ни одного лишнего пересжатия."""
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", source, "-vn", "-ar", "44100",
                     "-c:a", "pcm_s24le", target], check=True, timeout=300)
+    return target
+
+
+def mp3_copy(source: str, target: str) -> str:
+    """WAV-версия в MP3 для скачивания (320 кбит/с)."""
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", source, "-vn", "-ar", "44100", "-b:a", "320k", target],
+                   check=True, timeout=300)
     return target
 
 
@@ -1697,23 +1707,26 @@ class StudioRunner:
                 self._run_upload(job_id, folder)
                 return
             semitones, tempo = int(settings.get("semitones", 0)), float(settings.get("tempo", 1.0))
+            ext = ".wav" if settings.get("fmt") == "wav" else ".mp3"
             if settings.get("batch"):
-                # Все дорожки мультитрека: те же имена и подписи, что у партий
+                # Все дорожки мультитрека: те же имена (в выбранном формате) и подписи, что у партий
                 files = []
                 for n, part in enumerate(settings["batch"], 1):
-                    shift_audio(os.path.join(folder, f"src_{part['name']}"), os.path.join(folder, part["name"]),
+                    name = os.path.splitext(part["name"])[0] + ext
+                    shift_audio(os.path.join(folder, f"src_{part['name']}"), os.path.join(folder, name),
                                 semitones, tempo)
                     os.remove(os.path.join(folder, f"src_{part['name']}"))
-                    files.append({"name": part["name"], "label": part["label"]})
+                    files.append({"name": name, "label": part["label"]})
                     self.storage.update_job(job_id, status="running", progress=10 + 85 * n // len(settings["batch"]),
                                             stage=f"Подкручиваем колки: {n} из {len(settings['batch'])}")
                 self.storage.update_job(job_id, status="done", stage="Готово", progress=100,
                                         result={"files": files})
                 return
-            shift_audio(os.path.join(folder, "source.mp3"), os.path.join(folder, "shifted.mp3"),
+            shift_audio(os.path.join(folder, "source.mp3"), os.path.join(folder, f"shifted{ext}"),
                         semitones, tempo)
             self.storage.update_job(job_id, status="done", stage="Готово", progress=100, result={
-                "files": [{"name": "shifted.mp3", "label": shift_label(semitones, tempo)}]})
+                "files": [{"name": f"shifted{ext}",
+                           "label": shift_label(semitones, tempo) + (" · WAV" if ext == ".wav" else "")}]})
         except Exception as error:  # noqa: BLE001
             what = "подготовить трек" if (self.storage.job(job_id).settings or {}).get("mode") == "upload" \
                 else "изменить темп и тон"

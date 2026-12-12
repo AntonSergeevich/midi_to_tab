@@ -1844,6 +1844,65 @@ def test_shift_all_tracks_of_a_multitrack_at_once(studio_app, monkeypatch):
     assert listed[child]["shift"] == {"of": job.id, "file": "*", "semitones": 2, "tempo": 0.8}
 
 
+def test_shift_minus_and_vocals_together_in_wav(studio_app, monkeypatch):
+    """Минус и голос: сдвиг обеих дорожек разом и в WAV (12.12), подпись --
+    «Минус и голос», «Скачать MP3» у WAV-версии -- копия на лету."""
+    import os
+
+    app_module, client, user, submitted = studio_app
+    studio = app_module.studio
+    track = app_module.storage.create_job(user.id, "song.mp3", {"kind": "studio", "mode": "create"})
+    job = app_module.storage.create_job(user.id, "song.mp3", {"kind": "studio", "mode": "stems", "parts": "minus",
+                                                              "from": track.id, "title": "Минус и голос"})
+    folder = app_module.studio_runner.folder(job.id)
+    os.makedirs(folder, exist_ok=True)
+    for name in ("minus.mp3", "vocals.mp3"):
+        open(f"{folder}/{name}", "wb").write(name.encode())
+    app_module.storage.update_job(job.id, status="done", result={
+        "files": [{"name": "minus.mp3", "label": "Минус"}, {"name": "vocals.mp3", "label": "Голос"}]})
+    child = client.post(f"/api/studio/{job.id}/shift",
+                        data={"file": "*", "semitones": "-1", "tempo": "100", "fmt": "wav"}).json()["jobId"]
+    calls = []
+    monkeypatch.setattr(studio, "shift_audio", lambda src, dst, st, tempo: calls.append(os.path.basename(dst))
+                        or open(dst, "wb").write(b"RIFF"))
+    studio.StudioRunner(app_module.storage, app_module.DATA_DIR)._run(child)
+    done = app_module.storage.job(child)
+    assert done.status == "done", done.error
+    assert calls == ["minus.wav", "vocals.wav"]
+    assert done.settings["from"] == track.id and done.settings["variant"].startswith("Минус и голос")
+    assert done.settings["variant"].endswith("WAV")
+    assert [f["label"] for f in done.result["files"]] == ["Минус", "Голос"]
+
+    def fake_mp3(source, target):
+        open(target, "wb").write(b"ID3mp3")
+        return target
+    monkeypatch.setattr(studio, "mp3_copy", fake_mp3)
+    got = client.get(f"/api/studio/file/{child}/minus.wav?fmt=mp3")
+    assert got.status_code == 200 and got.content == b"ID3mp3" and got.headers["content-type"] == "audio/mpeg"
+    assert client.get(f"/api/studio/file/{child}/minus.wav").content == b"RIFF"
+
+
+def test_shift_audio_writes_real_wav(tmp_path):
+    """Сдвиг в WAV -- настоящий WAV 44,1 кГц (через ffmpeg), MP3 -- MP3."""
+    import shutil
+    import subprocess
+    import wave
+
+    if not shutil.which("ffmpeg"):
+        pytest.skip("нет ffmpeg")
+    from web import studio
+
+    source = tmp_path / "a.mp3"
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=frequency=440:duration=1",
+                    "-b:a", "128k", str(source)], check=True)
+    studio.shift_audio(str(source), str(tmp_path / "b.wav"), 2, 1.0)
+    with wave.open(str(tmp_path / "b.wav")) as w:
+        assert w.getframerate() == 44100 and w.getsampwidth() == 3 and w.getnframes() > 40000
+    studio.shift_audio(str(source), str(tmp_path / "c.mp3"), -2, 0.9)
+    head = (tmp_path / "c.mp3").read_bytes()[:3]
+    assert head == b"ID3" or head[0] == 0xFF
+
+
 def test_mixer_chords_listen_to_parts_without_vocals_and_drums(studio_app, monkeypatch):
     """Аккорды мультитрека по разделённому треку -- по сведению партий без
     голоса и барабанов (harmony.wav), с кешем как у обычного разбора."""

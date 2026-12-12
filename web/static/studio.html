@@ -336,10 +336,13 @@
     <h3 id="shiftTitle">Темп и тональность</h3>
     <p class="muted">Под свой голос или удобный лад: тембр сохранится. Бесплатно.</p>
     <p class="st-shift-now" id="shiftNow"></p>
-    <label class="field knob"><span>Тональность <b id="shiftToneVal">0</b></span>
+    <label class="field knob"><span>Тональность <b id="shiftToneVal">без сдвига</b></span>
       <input type="range" id="shiftTone" min="-6" max="6" step="1" value="0"></label>
     <label class="field knob"><span>Темп <b id="shiftTempoVal">100%</b></span>
       <input type="range" id="shiftTempo" min="70" max="130" step="1" value="100"></label>
+    <div class="field st-shift-fmt"><span>Формат файла</span>
+      <label><input type="radio" name="shiftFmt" value="mp3" checked> MP3</label>
+      <label><input type="radio" name="shiftFmt" value="wav"> WAV <small class="muted">44,1 кГц / 24 бит</small></label></div>
     <div class="st-modal-actions">
       <button type="button" id="shiftCancel">Отмена</button>
       <button type="button" class="primary" id="shiftOk" disabled>Сделать</button>

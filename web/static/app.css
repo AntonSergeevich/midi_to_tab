@@ -779,6 +779,9 @@ body.working .flow, body.working .studio-card, body.working .pay-note { display:
   animation: st-new 1.6s ease-out 1; }
 @keyframes st-new { from { background: rgba(217,154,78,.18); } }
 .st-shift-now { margin: 0; font-size: 14px; }
+.st-shift-fmt { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; }
+.st-shift-fmt > span { width: 100%; }
+.st-shift-fmt label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
 .st-mixbtn span { font-size: 13px; }
 @media (max-width: 640px) { .st-mixbtn span, .st-upload span { display: none; } }
 .st-list { display: flex; flex-direction: column; gap: 2px; }

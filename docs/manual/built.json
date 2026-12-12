@@ -1,5 +1,5 @@
 {
- "template": "a09f64296d14f84d",
+ "template": "75bf7994c0439d6d",
  "values": {
   "chordsPerDay": "30",
   "continueCredits": "15",
@@ -7,7 +7,7 @@
   "createCredits": "15",
   "createRub": "30",
   "creditRub": "2",
-  "date": "10 декабря 2026",
+  "date": "12 декабря 2026",
   "extendCredits": "10",
   "freeSongs": "2",
   "karaokeCredits": "10",
@@ -32,10 +32,10 @@
   "studioWhat": "26 каверов или 26 песен",
   "topupMax": "10000",
   "topupMin": "50",
-  "version": "1.17",
+  "version": "1.18",
   "wavCredits": "10",
   "welcome": "30",
   "welcomeWhat": "2 кавера или 2 песни"
  },
- "version": "1.17"
+ "version": "1.18"
 }

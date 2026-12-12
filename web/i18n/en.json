@@ -2286,5 +2286,21 @@
  "Удалить дорожки": "Delete tracks",
  "Ненужную дорожку — через «⋯» → «Удалить дорожку», все разом — «Удалить все дорожки» под ними.": "Delete a track via “⋯” → “Delete track”, or all at once with “Delete all tracks” below them.",
  "Цена в подтверждении": "Price in the confirmation",
- "У песен новой нейросети окно подтверждения «Минус и голос» и «12 дорожек» называло цену обычного разделения. Теперь — ту же, что на кнопке.": "For songs made by the new AI, the “Backing and vocals” and “12 tracks” confirmations showed the price of a regular split. Now they show the same price as the button."
+ "У песен новой нейросети окно подтверждения «Минус и голос» и «12 дорожек» называло цену обычного разделения. Теперь — ту же, что на кнопке.": "For songs made by the new AI, the “Backing and vocals” and “12 tracks” confirmations showed the price of a regular split. Now they show the same price as the button.",
+ "Темп и тональность в WAV": "Tempo and key in WAV",
+ "Темп и тональность — в MP3 или WAV, для песни и для «минуса и голоса»; сдвиг подписан полутонами и тонами.": "Tempo and key changes in MP3 or WAV, for the song and for “backing and vocals”; the shift is labelled in semitones and tones.",
+ "Что нового: темп и тональность в wav": "What's new: tempo and key in WAV",
+ "Темп и тональность — MP3 или WAV": "Tempo and key: MP3 or WAV",
+ "В окне «Темп и тональность» выберите формат: MP3 или WAV 44,1 кГц / 24 бит. Любую версию можно скачать и в MP3, и в WAV через «⋯».": "In the “Tempo and key” window, pick the format: MP3 or WAV 44.1 kHz / 24-bit. Any version can be downloaded as MP3 or WAV from “⋯”.",
+ "Студия → трек → «⋯» у версии → Темп и тональность": "Studio → track → “⋯” next to a version → Tempo and key",
+ "Минус и голос — со сдвигом вместе": "Backing and vocals shifted together",
+ "Кнопка под «минусом и голосом»: обе дорожки сдвигаются разом и остаются в такт друг другу.": "A button under “backing and vocals”: both tracks are shifted at once and stay in time with each other.",
+ "Студия → трек → Минус и голос": "Studio → track → Backing and vocals",
+ "Понятный сдвиг": "Clearer shift",
+ "Вместо «+1» — «+1 полутон = ½ тона выше», «+2 полутона = 1 тон выше».": "Instead of “+1”: “+1 semitone = ½ tone up”, “+2 semitones = 1 tone up”.",
+ "Окно «Темп и тональность»": "“Tempo and key” window",
+ "Формат файла": "File format",
+ "без сдвига": "no shift",
+ "Темп и тональность — минус и голос вместе (MP3 или WAV)": "Tempo and key: backing and vocals together (MP3 or WAV)",
+ "Скачать MP3": "Download MP3"
 }

@@ -1115,6 +1115,8 @@ function partsPanel(j, kids) {
           <a class="st-linkbtn" href="/api/studio/${c.id}/parts.zip" download>MP3</a>
           <a class="st-linkbtn" href="/api/studio/${c.id}/parts.zip?fmt=wav" download
             title="WAV 44,1 кГц / 24 бит — для DAW и дистрибуции">WAV</a></span>${remove(c)}</div>`
+        + (tab === 'minus' ? `<button type="button" class="st-linkbtn st-parts-shift" data-act="shift" data-job="${c.id}"
+            data-file="*">${ICON.tempo} Темп и тональность — минус и голос вместе (MP3 или WAV)</button>` : '')
         + (tab === 'stems' ? midiList(c) : '')
     : `<div class="st-version"><div class="st-row-main">${statusLine(c)}</div>${c.status === 'error' ? remove(c) : ''}</div>`}</div>`).join('');
   const which = several ? `<p class="muted st-parts-of">Версия «${esc(file.label || file.name)}» — нажмите другую версию выше, чтобы увидеть её дорожки</p>` : '';
@@ -2149,7 +2151,13 @@ function openMenu(button) {
       + (button.dataset.upload ? item('like', ICON.again, 'Похожая песня: стиль и слова из трека')
         : item('again', ICON.again, 'Повторить с этими настройками'))
       + '<hr>' + item('delete', ICON.trash, 'Удалить трек', 'class="danger"')
-    : `<a href="${withTags(button.dataset.url)}" download>${ICON.download}<span>Скачать mp3</span></a>`
+    : (/\.wav$/i.test(f)
+      // WAV-версия (сдвиг темпа и тона в WAV): скачать её как есть или в MP3
+      ? `<a href="${button.dataset.url}" download>${ICON.download}<span>Скачать WAV</span></a>`
+        + `<a href="${button.dataset.url}?fmt=mp3" download>${ICON.download}<span>Скачать MP3</span></a>`
+      : `<a href="${withTags(button.dataset.url)}" download>${ICON.download}<span>Скачать mp3</span></a>`
+        // у версии новой нейросети WAV -- настоящий, «для релиза» (ниже)
+        + (button.dataset.hit ? '' : `<a href="${button.dataset.url}?fmt=wav" download>${ICON.download}<span>Скачать WAV</span></a>`))
       + `<a href="/studio/mix/${job}?file=${encodeURIComponent(f)}">${ICON.mix}<span>Открыть в мультитреке</span></a>`
       + item('tabs', ICON.tabs, 'Табы, аккорды и MIDI')
       + (button.dataset.splitOk ? item('minus', ICON.split, button.dataset.hit
@@ -2159,8 +2167,6 @@ function openMenu(button) {
       + (button.dataset.splitOk && info.restyleEngine === 'mureka' && !button.dataset.hit
         ? item('splitpro', ICON.split, 'Глубокое разделение + MIDI') : '')
       + (button.dataset.hit ? hitItems(item, job, f, button.dataset) : '')
-      + (button.dataset.stem && !/\.wav$/i.test(f)
-        ? `<a href="${button.dataset.url}?fmt=wav" download>${ICON.download}<span>Скачать WAV</span></a>` : '')
       + (button.dataset.stem ? (button.dataset.midi
         ? `<a href="${button.dataset.midi}" download>${ICON.download}<span>Скачать MIDI партии</span></a>`
         : item('midi', ICON.tabs, button.dataset.busy ? 'MIDI уже считается…' : 'MIDI этой дорожки',
@@ -2779,11 +2785,15 @@ async function act(what, jobId, fileName) {
   }
   if (what === 'shift') {
     const j = info.jobs.find((x) => x.id === jobId) || {};
-    const known = (j.keys || {})[fileName] || (j.files && j.files[0] && j.files[0].name === fileName ? j : {});
+    // минус и голос вместе -- тональность и темп исходного трека
+    const parent = info.jobs.find((x) => x.id === j.from) || {};
+    const known = (j.keys || {})[fileName] || (j.files && j.files[0] && j.files[0].name === fileName ? j : null)
+      || (parent.keys || {})[j.sourceFile] || (fileName === '*' ? parent : {}) || {};
     const choice = await askShift(known.key, known.bpm);
     if (!choice) return;
     form.append('semitones', choice.semitones);
     form.append('tempo', choice.tempo);
+    form.append('fmt', choice.fmt);
     const response = await fetch(`/api/studio/${jobId}/shift`, { method: 'POST', body: form });
     if (!response.ok) {
       const error = await response.json().catch(() => ({}));
@@ -2922,13 +2932,34 @@ function keyOf(j, name) {
   return k && k.key ? ` · <b class="st-key">${esc(k.key)}${k.bpm ? ` · ${k.bpm} BPM` : ''}</b>` : '';
 }
 
+// Сдвиг тональности словами (12.12: «показывает 1 — непонятно, полутон или
+// тон»): «+2 полутона = 1 тон выше»
+function toneText(t) {
+  const n = Math.abs(Number(t) || 0);
+  if (!n) return 'без сдвига';
+  const semis = n === 1 ? 'полутон' : n < 5 ? 'полутона' : 'полутонов';
+  const whole = Math.floor(n / 2);
+  const tones = n % 2 ? `${whole || ''}½ тона` : `${whole} ${whole === 1 ? 'тон' : 'тона'}`;
+  return `${t > 0 ? '+' : '−'}${n} ${semis} = ${tones} ${t > 0 ? 'выше' : 'ниже'}`;
+}
+function shiftFormat() {
+  const saved = localStorage.getItem('shiftFmt') === 'wav' ? 'wav' : 'mp3';
+  document.querySelectorAll('input[name="shiftFmt"]').forEach((r) => { r.checked = r.value === saved; });
+}
+function chosenFormat() {
+  const r = document.querySelector('input[name="shiftFmt"]:checked');
+  const fmt = r && r.value === 'wav' ? 'wav' : 'mp3';
+  localStorage.setItem('shiftFmt', fmt);
+  return fmt;
+}
+
 function askShift(key, bpm) {
   return new Promise((resolve) => {
     const modal = $('shiftModal');
     const sync = () => {
       const tone = Number($('shiftTone').value);
       const rate = Number($('shiftTempo').value);
-      $('shiftToneVal').textContent = tone > 0 ? `+${tone}` : String(tone);
+      $('shiftToneVal').textContent = toneText(tone);
       $('shiftTempoVal').textContent = `${rate}%`;
       const now = [key, bpm ? `${bpm} BPM` : ''].filter(Boolean).join(' · ');
       const next = [key ? transposeKey(key, tone) : '', bpm ? `${Math.round(bpm * rate / 100)} BPM` : '']
@@ -2940,12 +2971,13 @@ function askShift(key, bpm) {
     };
     $('shiftTone').value = 0;
     $('shiftTempo').value = 100;
+    shiftFormat();
     modal.oninput = sync;
     sync();
     modal.hidden = false;
     $('shiftOk').onclick = () => {
       modal.hidden = true;
-      resolve({ semitones: $('shiftTone').value, tempo: $('shiftTempo').value });
+      resolve({ semitones: $('shiftTone').value, tempo: $('shiftTempo').value, fmt: chosenFormat() });
     };
     $('shiftCancel').onclick = () => { modal.hidden = true; resolve(null); };
   });
