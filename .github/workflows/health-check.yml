@@ -95,6 +95,7 @@ jobs:
           esac
           echo "::notice title=Тексты песен и распознавание слов::$(echo "$body" | jq -r '.["тексты_песен"] // "нет данных"') | $(echo "$body" | jq -c '.["распознавание_слов"] // "нет"')"
           echo "::notice title=Сбои ИИ-шлюза::$(echo "$body" | jq -c '.["ии_шлюз_сбои"] // []')"
+          echo "::notice title=Письма об обращениях::$(echo "$body" | jq -c '.["письма_об_обращениях"] // "нет данных"')"
           echo "::notice title=Suno (GenAPI)::$(echo "$body" | jq -c '.["suno_genapi"] // "нет"')"
 
           total="$(echo "$body" | jq -r '.["уведомлений_за_последние"]')"
