@@ -2384,7 +2384,7 @@ class StudioRunner:
                     # отказ -- виден человеку дольше обычной ошибки и с формулировкой
                     fresh = self.storage.job(job_id)
                     self.storage.update_job(job_id, settings={**(fresh.settings or {}), "refusal": error.answer[:300]})
-                    raise RuntimeError(genapi.explain(error.answer, mode)) from None
+                    raise RuntimeError(genapi.explain(error.answer, mode, bool(task_input.get("persona_id")))) from None
                 if "не справился за отведённое время" in str(error):
                     raise RuntimeError("нейросеть сейчас перегружена и не ответила вовремя — попробуйте позже") from None
                 raise

@@ -3175,6 +3175,8 @@ def test_suno_refusal_explained():
     from web import genapi
     generic = genapi.explain("Произошла ошибка. Пожалуйста, попробуйте еще раз или повторите попытку позже.", "restyle")
     assert generic.startswith("нейросеть отказала: «Произошла ошибка") and "узнаёт" in generic
+    voiced = genapi.explain("Произошла ошибка. Пожалуйста, попробуйте еще раз.", "restyle", own_voice=True)
+    assert "без «🎙 Мой голос»" in voiced
     band = genapi.explain("Параметр tags не должен содержать названия существующих музыкальных групп", "create")
     assert "имя реальной группы" in band
     assert "Suno" not in genapi.explain("Suno failed")
