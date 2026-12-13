@@ -279,7 +279,8 @@ void ConcertView::resized()
     buttons.removeFromLeft (16);
     playBtn.setBounds (buttons.removeFromLeft (120));
     buttons.removeFromLeft (16);
-    nextBtn.setBounds (buttons.removeFromRight (juce::jmin (440, buttons.getWidth())).withSizeKeepingCentre (juce::jmin (440, buttons.getWidth()), 84));
+    auto nextW = juce::jmin (440, buttons.getWidth());
+    nextBtn.setBounds (buttons.removeFromRight (nextW).withSizeKeepingCentre (nextW, 84));
 
     auto m = mixArea.reduced (16).withTrimmedTop (34);
     auto outputsBox = m.removeFromBottom (110);
