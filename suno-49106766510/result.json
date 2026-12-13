@@ -1,0 +1,38 @@
+{
+ "id": 60241761,
+ "organization_id": 756697,
+ "network": "suno",
+ "status": "error",
+ "response_type": "audio",
+ "cost": 0,
+ "runtime": 276.17,
+ "result": [
+  "Произошла ошибка. Пожалуйста, попробуйте еще раз или повторите попытку позже."
+ ],
+ "full_response": [
+  {
+   "error": "Произошла ошибка. Пожалуйста, попробуйте еще раз или повторите попытку позже."
+  }
+ ],
+ "parameters": {
+  "mv": "chirp-hawk",
+  "tags": "nu metal, 94 bpm, d minor, male baritone rap, gritty male screams, female clean melodic vocals, female whispers, call and response duet, heavy groovy guitar riffs, punchy bass, live drums, tribal toms, scratches, dark synth pad, flirty, sensual, tense, half-time breakdown",
+  "task": "cover",
+  "model": "v6",
+  "title": "Охота - CINTEZ.mp3",
+  "prompt": "[Intro: dark pad, bass, tribal toms]\n[Whispered, female]\nТише… я слышу, как ты дышишь.\n[Whispered, male]\nА я и не прячусь.\n\n[Verse 1: male baritone rap, groovy palm-muted riff]\nТы вышла на охоту, львица в законе,\nВзгляд как пламя, я весь в огонии.\n(…в огне)\nТы не просто играешь, ты ведёшь игру,\nЯ в твоих лапах и спасенья не жду.\n(…не жди)\nТы идёшь по следу, я оставляю знаки,\nСердце бьётся громче, чем удары в такте.\nТы не просто охотишься, ты выбираешь,\n(а ты не бежишь…)\nА я тот, кто не бежит, а замирает.\n\n[Pre-Chorus: hard stops, call and response]\n[Female]\nРаз, я рядом.\n[Male]\nДва, не дышу.\n[Both, shouted]\nТри!\n[Break]\n\n[Chorus: full band, female lead, male answers]\nОхота львицы…\n(я в твоём прицеле)\nТы не промахнёшься…\n[Screamed, male]\nЗнаю это в теле!\nСдаюсь без боя…\n(ты мой трофей)\n[Harmonies]\nНо кто кого поймает, вопрос теперь.\n\n[Verse 2: male baritone rap, bass and drums only]\nТы королева, я твой лев, но дикий,\nТы хочешь подыгрываний? Я ритм и пики.\n[Female, teasing melodic]\nЛев, говоришь? Так докажи на деле,\nКороли тоже падают в моём прицеле.\n[Male rap, full band returns]\nГитара звучит под твой смех и взгляд,\nТы моя охота, мой личный заряд.\nКот ревнует, но он всё поймёт,\nТы придёшь, и даже он замурлычет в счёт.\n[Whispered, female]\nМрр…\n[Male rap]\nТы не просто пришла, ты вошла в мой мир,\nИ теперь я в нём твой личный кумир.\n(…кумир)\n\n[Pre-Chorus: hard stops, call and response]\n[Female]\nРаз, я рядом.\n[Male]\nДва, не дышу.\n[Both, shouted]\nТри!\n[Break]\n\n[Chorus: full band, female lead, male answers]\nОхота львицы…\n(я в твоём прицеле)\nТы не промахнёшься…\n[Screamed, male]\nЗнаю это в теле!\nСдаюсь без боя…\n(ты мой трофей)\n[Harmonies]\nНо кто кого поймает, вопрос теперь.\n\n[Bridge: half-time breakdown]\n[Whispered, male]\nТак что охоться, я не убегу,\n(не убежишь…)\nТы моя стихия, я в ней утону.\n[Build]\nЛьвица, ты знаешь, я не простой,\nНо для тебя я весь,\n[Screamed, male]\nЯ-А-А!\nТвой.\n[Break]\n[Female, a cappella, soft]\nА может это я твоя?\n\n[Final Chorus: full mix, male and female together, female octave above]\nОхота львицы, я в твоём прицеле,\nТы не промахнёшься, знаю это в теле.\nСдаюсь без боя…\n(сдаюсь без боя)\nТы мой трофей.\n[Harmonies]\nНо кто кого поймает, вопрос теперь.\n\n[Outro: hard stop]\n[Whispered, female]\nПоймала.\n[End]",
+  "language": "ru",
+  "persona_id": "888a1e0dc8f1ac61410fedb9a68d5485",
+  "upload_url": "https://gen-api.storage.yandexcloud.net/input_files/1797162317_6b1e854d46ff6.mp3",
+  "custom_mode": true,
+  "vocal_end_s": 10,
+  "audio_weight": 0.5,
+  "instrumental": false,
+  "style_weight": 0.5,
+  "persona_model": "voice_persona",
+  "vocal_start_s": 0,
+  "translate_input": false,
+  "weirdness_constraint": 0.3
+ },
+ "timestamp": 1797162317
+}
