@@ -251,6 +251,36 @@ int main()
         LocalSong reread;
         check (Store::readSong (song.folder, reread) || reread.bpm > 99.0, "темп записан в песню");
     }
+    {
+        // песни концерта в памяти: файл прочитан фоном, играет из памяти,
+        // даже если с диска его уже убрали; лишнее выгружается
+        auto& cache = FileCache::shared();
+        auto mem = writeWav (dir, "mem.wav", 0.4f, 2.0);
+        auto other = writeWav (dir, "other.wav", 0.1f, 1.0);
+        cache.want ({ mem, other });
+        check (cache.waitIdle (5000) && cache.has (mem) && cache.has (other), "песни концерта прочитаны в память");
+        check (cache.readiness ({ mem, other }) > 0.99f, "готовность -- 100%");
+        auto copy = dir.getChildFile ("mem-moved.wav");
+        Lane lane;
+        lane.label = "M";
+        lane.file = mem;
+        Engine e;
+        juce::String err;
+        check (e.load ({ lane }, {}, {}, err), "песня из памяти открылась");
+        mem.moveFileTo (copy);                   // диска больше нет -- звук всё равно есть
+        e.prepare (48000, 480);
+        e.play();
+        Render r (e, 1.0);
+        check (std::abs (r.ch[0][20000] - 0.4f) < 0.01f, "звук -- из памяти, не с диска");
+        copy.moveFileTo (mem);
+        cache.want ({ other });
+        check (! cache.has (mem) && cache.has (other), "ушедшая из концерта песня выгружена");
+        cache.setBudget (10);
+        cache.want ({ mem, other });
+        cache.waitIdle (2000);
+        check (! cache.has (mem) && cache.overBudget(), "не влезло в память -- играет с диска, без сбоя");
+        cache.shutdown();
+    }
     dir.deleteRecursively();
     std::printf (failures ? "\nПРОВАЛОВ: %d\n" : "\nВсё в порядке\n", failures);
     return failures ? 1 : 0;

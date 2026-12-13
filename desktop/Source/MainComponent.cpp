@@ -198,64 +198,80 @@ MainComponent::MainComponent()
     engine.devices.addChangeListener (this);
     ensureAllOutputs();
 
-    auto label = [] (juce::Label& l, float size, juce::Colour c, bool bold = false) {
-        l.setFont (juce::FontOptions (size, bold ? juce::Font::bold : juce::Font::plain));
-        l.setColour (juce::Label::textColourId, c);
-    };
-    logo.setText ("NASLUX Stage", juce::dontSendNotification);
-    label (logo, 19.0f, accent, true);
-    label (songTitle, 17.0f, text, true);
-    label (setPos, 13.0f, muted);
-    label (timeLabel, 26.0f, text, true);
-    label (barLabel, 14.0f, muted);
-    label (chordNow, 30.0f, accent, true);
-    label (chordNext, 17.0f, muted);
-    label (status, 13.5f, muted);
-    label (metroLabel, 13.0f, muted);
-    label (masterLabel, 13.0f, muted);
-    timeLabel.setJustificationType (juce::Justification::centred);
-    barLabel.setJustificationType (juce::Justification::centred);
-    chordNow.setJustificationType (juce::Justification::centredRight);
+    setTheme (settings().getIntValue ("theme", 0));
+    look.refresh();
+
+    timeLabel.setJustificationType (juce::Justification::centredLeft);
+    barLabel.setJustificationType (juce::Justification::centredLeft);
+    chordNow.setJustificationType (juce::Justification::centredLeft);
+    chordNext.setJustificationType (juce::Justification::centredLeft);
     chordNow.setTooltip (u8 ("Аккорд сейчас"));
     chordNext.setTooltip (u8 ("Следующий аккорд"));
-    metroLabel.setText (u8 ("щелчки"), juce::dontSendNotification);
-    masterLabel.setText (u8 ("музыка"), juce::dontSendNotification);
-    masterLabel.setJustificationType (juce::Justification::centredLeft);
+    metroLabel.setText (u8 ("Громкость щелчков"), juce::dontSendNotification);
+    masterLabel.setText (u8 ("Музыка"), juce::dontSendNotification);
+    masterLabel.setJustificationType (juce::Justification::centredRight);
+    metroTitle.setText (u8 ("Метроном"), juce::dontSendNotification);
 
     // верх
     accountBtn.onClick = [this] { connect(); };
-    audioBtn.setButtonText (u8 ("Звуковая карта…"));
-    audioBtn.onClick = [this] { showAudioSettings(); };
     hideLibBtn.setButtonText (u8 ("☰"));
     hideLibBtn.setTooltip (u8 ("Спрятать или показать список песен (больше места дорожкам)"));
     hideLibBtn.onClick = [this] { libraryShown = ! libraryShown; resized(); };
+    rehearsalBtn.setButtonText (u8 ("Репетиция"));
+    concertBtn.setButtonText (u8 ("Концерт"));
+    rehearsalBtn.setTooltip (u8 ("Песни, дорожки, монтаж, петля"));
+    concertBtn.setTooltip (u8 ("Сцена: крупно, сет-лист, следующая песня одной кнопкой"));
+    for (auto* b : { &rehearsalBtn, &concertBtn })
+    {
+        b->setRadioGroupId (71);
+        b->setClickingTogglesState (true);
+    }
+    rehearsalBtn.setToggleState (true, juce::dontSendNotification);
+    rehearsalBtn.onClick = [this] { setMode (false); };
+    concertBtn.onClick = [this] { setMode (true); };
+    prepareBtn.setButtonText (u8 ("Подготовка концерта"));
+    prepareBtn.setTooltip (u8 ("Песни по порядку, что после каждой, пауза — и всё заранее в памяти"));
+    prepareBtn.onClick = [this] { showPrepare(); };
+    lockBtn.setClickingTogglesState (true);
+    lockBtn.setTooltip (u8 ("Блокировка экрана от случайных нажатий на сцене. Пробел, PageDown, Enter и педаль работают"));
+    lockBtn.onClick = [this] { setLocked (lockBtn.getToggleState()); };
+    audioPill.setTooltip (u8 ("Звуковая карта: драйвер, задержка, загрузка процессора, пропуски звука. Нажмите — настройки"));
+    audioPill.onClick = [this] { showAudioSettings(); };
+    memoryPill.setTooltip (u8 ("Сколько песен сет-листа уже в памяти — смена песни за долю секунды"));
+    memoryPill.onClick = [this] { showPrepare(); };
+    for (int k = 0; k < 3; ++k)
+    {
+        auto* d = themeDots.add (new ThemeDot (k));
+        d->setTooltip (u8 ("Тема «") + u8 (themes[k].name) + u8 ("»"));
+        d->onClick = [this, k] { applyTheme (k); };
+        addAndMakeVisible (d);
+    }
+    prevBtn.setTooltip (u8 ("Предыдущая песня сет-листа — PageUp"));
+    nextBtn.setTooltip (u8 ("Следующая песня сет-листа — PageDown"));
+    setPos.onClick = [this] { showPrepare(); };
+    prevBtn.onClick = [this] { stepSetlist (-1); };
+    nextBtn.onClick = [this] { stepSetlist (1); };
+    nextBtn.iconSize = 16;
 
     // транспорт
-    toStartBtn.setButtonText (u8 ("⏮"));
     toStartBtn.setTooltip (u8 ("В начало (или в начало петли) — Home"));
     toStartBtn.onClick = [this] {
         engine.setPosition (engine.loopOn ? engine.loopStart() : 0.0);
     };
-    playBtn.setButtonText (u8 ("▶"));
+    playBtn.round = playBtn.primary = true;
+    playBtn.iconSize = 24;
     playBtn.setTooltip (u8 ("Играть / пауза — пробел"));
-    playBtn.setColour (juce::TextButton::buttonColourId, accent);
-    playBtn.setColour (juce::TextButton::textColourOffId, juce::Colour (0xff2a1800));
     playBtn.onClick = [this] { togglePlay(); };
-    stopBtn.setButtonText (u8 ("■"));
     stopBtn.setTooltip (u8 ("Стоп и в начало — Enter"));
+    stopBtn.iconSize = 16;
+    toStartBtn.iconSize = 18;
     stopBtn.onClick = [this] { stopToStart(); };
-    loopBtn.setButtonText (u8 ("⟲ Петля"));
     loopBtn.setClickingTogglesState (true);
+    loopBtn.iconSize = 16;
     loopBtn.setTooltip (u8 ("Повторять кусок — L. Кусок задаётся протяжкой по линейке тактов"));
     loopBtn.onClick = [this] { toggleLoop(); };
     tempoBtn.setTooltip (u8 ("Темп и такт для метронома: поправить, если сайт ошибся, или задать своим файлам"));
     tempoBtn.onClick = [this] { showTempo(); };
-    prevBtn.setButtonText (u8 ("◀ Пред."));
-    nextBtn.setButtonText (u8 ("След. ▶"));
-    prevBtn.setTooltip (u8 ("Предыдущая песня сет-листа — PageUp"));
-    nextBtn.setTooltip (u8 ("Следующая песня сет-листа — PageDown"));
-    prevBtn.onClick = [this] { stepSetlist (-1); };
-    nextBtn.onClick = [this] { stepSetlist (1); };
     masterVol.setSliderStyle (juce::Slider::LinearHorizontal);
     masterVol.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
     masterVol.setRange (0.0, 1.5, 0.01);
@@ -268,8 +284,8 @@ MainComponent::MainComponent()
     masterVol.onValueChange = [this] { engine.master = (float) masterVol.getValue(); settings().setValue ("master", masterVol.getValue()); };
 
     // метроном
-    metroBtn.setButtonText (u8 ("Метроном"));
     metroBtn.setClickingTogglesState (true);
+    metroBtn.iconSize = 16;
     metroBtn.setTooltip (u8 ("Щелчки по долям песни — M"));
     metroBtn.setToggleState (settings().getBoolValue ("metro", false), juce::dontSendNotification);
     engine.metroOn = metroBtn.getToggleState();
@@ -279,7 +295,10 @@ MainComponent::MainComponent()
         if (metroBtn.getToggleState() && current.isNotEmpty() && ! engine.hasBeats())
             say (u8 ("У этой песни нет долей — задайте темп кнопкой с BPM"), true);
     };
-    accentBtn.setButtonText (u8 ("Акцент"));
+    metroMore.iconSize = 14;
+    metroMore.setTooltip (u8 ("Метроном: отсчёт, звук, выход (ушные мониторы), громкость"));
+    metroMore.onClick = [this] { showMetro(); };
+    accentBtn.setButtonText (u8 ("Акцент на первой доле"));
     accentBtn.setClickingTogglesState (true);
     accentBtn.setTooltip (u8 ("Первая доля такта — выше"));
     accentBtn.setToggleState (settings().getBoolValue ("accent", true), juce::dontSendNotification);
@@ -294,7 +313,7 @@ MainComponent::MainComponent()
     countBox.onChange = [this] { engine.countBars = countBox.getSelectedId() - 1; settings().setValue ("countBars", engine.countBars.load()); };
     auto sounds = Engine::soundNames();
     for (int i = 0; i < sounds.size(); ++i)
-        soundBox.addItem (sounds[i], i + 1);
+        soundBox.addItem (u8 ("Звук: ") + sounds[i], i + 1);
     soundBox.setTooltip (u8 ("Звук метронома"));
     soundBox.setSelectedId (settings().getIntValue ("metroSound", 0) + 1, juce::dontSendNotification);
     engine.metroSound = soundBox.getSelectedId() - 1;
@@ -317,18 +336,66 @@ MainComponent::MainComponent()
         engine.setMetroRoute (Route::fromId (metroOut.getSelectedId()));
         settings().setValue ("metroRoute", metroOut.getSelectedId());
         engine.testRoute (engine.metroRoute());
+        updateTitle();
         say (u8 ("Метроном → выход ") + engine.metroRoute().text() + u8 (". Три щелчка — проверка, туда ли."));
     };
+    for (auto* c : std::initializer_list<juce::Component*> { &metroTitle, &countBox, &soundBox, &metroOut, &accentBtn, &metroLabel, &metroVol })
+        metroPanel.addAndMakeVisible (c);
+    metroPanel.setSize (300, 262);
+    {
+        auto r = juce::Rectangle<int> (0, 0, 300, 262).reduced (16, 14);
+        metroTitle.setBounds (r.removeFromTop (24));
+        r.removeFromTop (6);
+        for (auto* c : std::initializer_list<juce::Component*> { &countBox, &soundBox, &metroOut, &accentBtn })
+        {
+            c->setBounds (r.removeFromTop (32));
+            r.removeFromTop (8);
+        }
+        metroLabel.setBounds (r.removeFromTop (20));
+        metroVol.setBounds (r.removeFromTop (24));
+    }
 
+    // концерт
+    concert = store.loadConcert();
+    concertView.concert = &concert;
+    concertView.lanes = &board.lanes;
+    concertView.song = &song;
+    concertView.onPlay = [this] { autoStartAt = 0; togglePlay(); };
+    concertView.onStop = [this] { autoStartAt = 0; stopToStart(); };
+    concertView.onNext = [this] { stepSetlist (1); };
+    concertView.onCue = [this] (int i) {
+        if (engine.isPlaying())
+        {
+            say (u8 ("Сейчас играет песня — сначала стоп (Enter), потом выбирайте другую"), true);
+            return;
+        }
+        cueConcert (i, false);
+    };
+    concertView.onAfter = [this] (int k) {
+        if (current.isEmpty())
+            return;
+        concert.after[current] = k;
+        store.saveConcert (concert);
+        refreshConcert();
+    };
+    concertView.onMute = [this] (int i) {
+        if (! juce::isPositiveAndBelow (i, (int) board.lanes.size()))
+            return;
+        board.lanes[(size_t) i].mute = ! board.lanes[(size_t) i].mute;
+        board.laneChanged (i, nullptr);
+        board.rebuildLanesLook();
+    };
+    concertView.onMetro = [this] { metroBtn.triggerClick(); };
+    concertView.metroOn = [this] { return metroBtn.getToggleState(); };
 
     for (auto* c : std::initializer_list<juce::Component*> {
-             &logo, &songTitle, &setPos, &accountBtn, &audioBtn, &hideLibBtn, &toStartBtn, &playBtn, &stopBtn,
-             &loopBtn, &tempoBtn, &prevBtn, &nextBtn, &timeLabel, &barLabel, &chordNow, &chordNext, &masterVol,
-             &masterLabel, &metroBtn, &accentBtn, &countBox, &soundBox, &metroOut, &metroVol, &metroLabel, &status,
-             &library, &board })
+             &songTitle, &songMeta, &setPos, &concertName, &accountBtn, &hideLibBtn, &rehearsalBtn, &concertBtn, &prepareBtn,
+             &prevBtn, &nextBtn, &lockBtn, &audioPill, &memoryPill, &toStartBtn, &playBtn, &stopBtn, &loopBtn, &tempoBtn,
+             &timeLabel, &barLabel, &chordNow, &chordNext, &masterVol, &masterLabel, &metroBtn, &metroMore, &status,
+             &library, &board, &concertView })
         addAndMakeVisible (c);
-    masterLabel.toFront (false);                 // поверх угла мультитрека
-    masterVol.toFront (false);
+    concertView.setVisible (false);
+    restyle();
 
     // песни
     library.onOpen = [this] (const juce::String& id) { open (id); };
@@ -346,7 +413,7 @@ MainComponent::MainComponent()
     library.onSync = [this] { sync(); };
     library.onFavorite = [this] (const juce::String& id, bool on) { setFavorite (id, on); };
     library.onOwnFiles = [this] { ownFiles(); };
-    library.onSetlistChanged = [this] { store.saveSetlist (library.setlist); updateTitle(); };
+    library.onSetlistChanged = [this] { store.saveSetlist (library.setlist); updateTitle(); preload(); refreshConcert(); };
     library.setlist = store.loadSetlist();
 
     // мультитрек
@@ -372,6 +439,8 @@ MainComponent::MainComponent()
         open (last->id);
     if (api.token.isNotEmpty())
         sync();
+    preload();
+    refreshConcert();
     keepKeys (*this);
     setWantsKeyboardFocus (true);
     setSize (1280, 780);
@@ -380,6 +449,8 @@ MainComponent::MainComponent()
 
 MainComponent::~MainComponent()
 {
+    if (metroBox != nullptr)
+        delete metroBox.getComponent();          // панель метронома -- наша, не окна
     saveSession();
     pool.removeAllJobs (true, 4000);
     engine.devices.removeChangeListener (this);
@@ -397,74 +468,157 @@ void MainComponent::say (const juce::String& t, bool isBad)
 void MainComponent::paint (juce::Graphics& g)
 {
     g.fillAll (bg);
-    auto r = getLocalBounds().reduced (12).withTrimmedTop (46).withTrimmedBottom (30);
-    if (libraryShown)
-        r.removeFromLeft (libraryWidth() + 12);
+    g.setColour (line);
+    g.drawHorizontalLine (56, 0, (float) getWidth());
+    g.drawHorizontalLine (getHeight() - 26, 0, (float) getWidth());
+    // логотип
+    g.setFont (juce::FontOptions (17.0f, juce::Font::bold));
+    g.setColour (text);
+    auto naslux = juce::String ("NASLUX ");
+    auto w = juce::GlyphArrangement::getStringWidthInt (juce::FontOptions (17.0f, juce::Font::bold), naslux);
+    g.drawText (naslux, logoArea, juce::Justification::centredLeft);
+    g.setColour (accent);
+    g.drawText ("Stage", logoArea.withTrimmedLeft (w), juce::Justification::centredLeft);
+    // переключатель режима -- общая подложка
     g.setColour (panel);
-    g.fillRoundedRectangle (r.removeFromTop (112).toFloat(), 10.0f);
+    g.fillRoundedRectangle (modeArea.toFloat(), 10);
+    if (! concertMode)
+    {
+        if (libraryShown)
+            g.drawVerticalLine (library.getRight() + 5, 57, (float) getHeight() - 26);
+        g.setColour (line);
+        g.drawHorizontalLine (board.getY() - 1, (float) board.getX(), (float) getWidth());
+        // аккорды в транспорте -- между чертами
+        g.drawVerticalLine (chordNow.getX() - 12, (float) chordNow.getY() + 4, (float) chordNow.getBottom() - 4);
+        g.drawVerticalLine (chordNext.getRight() + 8, (float) chordNow.getY() + 4, (float) chordNow.getBottom() - 4);
+        // сет-лист: предыдущая / номер / следующая -- одной плашкой
+        g.setColour (panel);
+        g.fillRoundedRectangle (prevBtn.getBounds().getUnion (nextBtn.getBounds()).expanded (3).toFloat(), 10);
+    }
 }
 
 void MainComponent::resized()
 {
-    auto r = getLocalBounds().reduced (12);
-    auto top = r.removeFromTop (36);
-    hideLibBtn.setBounds (top.removeFromLeft (36).reduced (2));
-    top.removeFromLeft (8);
-    logo.setBounds (top.removeFromLeft (150));
-    accountBtn.setBounds (top.removeFromRight (130).reduced (3));
-    audioBtn.setBounds (top.removeFromRight (160).reduced (3));
-    top.removeFromRight (12);
-    nextBtn.setBounds (top.removeFromRight (84).reduced (2, 3));
-    prevBtn.setBounds (top.removeFromRight (84).reduced (2, 3));
-    setPos.setBounds (top.removeFromRight (130));
-    setPos.setJustificationType (juce::Justification::centredRight);
-    songTitle.setBounds (top);
-    r.removeFromTop (10);
-
+    auto r = getLocalBounds();
+    auto top = r.removeFromTop (56).reduced (14, 0);
     auto bottom = r.removeFromBottom (26);
-    status.setBounds (bottom);
-    r.removeFromBottom (4);
+    status.setBounds (bottom.reduced (14, 0));
+    r.removeFromTop (1);
 
+    auto centreY = [] (juce::Rectangle<int> a, int h) { return a.withSizeKeepingCentre (a.getWidth(), h); };
+    hideLibBtn.setVisible (! concertMode);
+    if (! concertMode)
+    {
+        hideLibBtn.setBounds (centreY (top.removeFromLeft (36), 32));
+        top.removeFromLeft (10);
+    }
+    logoArea = top.removeFromLeft (128);
+    modeArea = centreY (top.removeFromLeft (222), 38);
+    {
+        auto m = modeArea.reduced (3);
+        rehearsalBtn.setBounds (m.removeFromLeft (m.getWidth() / 2));
+        concertBtn.setBounds (m);
+    }
+    top.removeFromLeft (16);
+    // справа налево: темы, звук, (концерт: память, блокировка, подготовка) или сет-лист и вход
+    auto dots = top.removeFromRight (90);
+    for (int k = 0; k < themeDots.size(); ++k)
+        themeDots[k]->setBounds (centreY (dots.removeFromLeft (30), 30));
+    top.removeFromRight (10);
+    auto narrow = getWidth() < 1300;
+    for (auto* c : std::initializer_list<juce::Component*> { &accountBtn, &prevBtn, &nextBtn, &setPos, &songTitle, &songMeta })
+        c->setVisible (! concertMode);
+    for (auto* c : std::initializer_list<juce::Component*> { &prepareBtn, &lockBtn, &memoryPill, &concertName })
+        c->setVisible (concertMode);
+    if (concertMode)
+    {
+        audioPill.setBounds (centreY (top.removeFromRight (juce::jmin (audioPill.idealWidth(), 260)), 36));
+        top.removeFromRight (8);
+        memoryPill.setVisible (! narrow);
+        if (! narrow)
+        {
+            memoryPill.setBounds (centreY (top.removeFromRight (juce::jmin (memoryPill.idealWidth(), 200)), 36));
+            top.removeFromRight (8);
+        }
+        lockBtn.setBounds (centreY (top.removeFromRight (lockBtn.getToggleState() ? 214 : 170), 38));
+        top.removeFromRight (8);
+        prepareBtn.setBounds (centreY (top.removeFromRight (190), 38));
+        top.removeFromRight (12);
+        concertName.setBounds (top);
+    }
+    else
+    {
+        accountBtn.setBounds (centreY (top.removeFromRight (narrow ? 96 : 116), 34));
+        top.removeFromRight (8);
+        audioPill.setBounds (centreY (top.removeFromRight (juce::jmin (audioPill.idealWidth(), narrow ? 150 : 250)), 34));
+        top.removeFromRight (12);
+        // сет-лист: всегда видно, какая следующая (кнопка не пропадает)
+        nextBtn.setBounds (centreY (top.removeFromRight (narrow ? 150 : 200), 32));
+        setPos.setBounds (centreY (top.removeFromRight (104), 32));
+        prevBtn.setBounds (centreY (top.removeFromRight (36), 32));
+        top.removeFromRight (14);
+        songTitle.setBounds (top.withTrimmedBottom (top.getHeight() / 2).withTrimmedTop (8));
+        songMeta.setBounds (top.withTrimmedTop (top.getHeight() / 2).withTrimmedBottom (8));
+    }
+
+    concertView.setVisible (concertMode);
+    if (concertMode)
+    {
+        concertView.setBounds (r);
+        for (auto* c : std::initializer_list<juce::Component*> { &library, &board, &toStartBtn, &playBtn, &stopBtn, &loopBtn, &tempoBtn,
+                                                                 &timeLabel, &barLabel, &chordNow, &chordNext, &masterVol, &masterLabel,
+                                                                 &metroBtn, &metroMore })
+            c->setVisible (false);
+        return;
+    }
+    for (auto* c : std::initializer_list<juce::Component*> { &board, &toStartBtn, &playBtn, &stopBtn, &loopBtn, &tempoBtn,
+                                                             &timeLabel, &barLabel, &chordNow, &chordNext, &masterVol, &masterLabel,
+                                                             &metroBtn, &metroMore })
+        c->setVisible (true);
     library.setVisible (libraryShown);
     if (libraryShown)
     {
-        library.setBounds (r.removeFromLeft (libraryWidth()));
-        r.removeFromLeft (12);
+        library.setBounds (r.removeFromLeft (libraryWidth()).reduced (10, 10));
+        r.removeFromLeft (1);
     }
 
-    auto transport = r.removeFromTop (112).reduced (12, 10);
-    auto row1 = transport.removeFromTop (48);
-    toStartBtn.setBounds (row1.removeFromLeft (44).reduced (2));
-    playBtn.setBounds (row1.removeFromLeft (68).reduced (2));
-    stopBtn.setBounds (row1.removeFromLeft (44).reduced (2));
-    row1.removeFromLeft (8);
-    loopBtn.setBounds (row1.removeFromLeft (92).reduced (2, 6));
-    row1.removeFromLeft (8);
-    auto timeBox = row1.removeFromLeft (170);
-    timeLabel.setBounds (timeBox.removeFromTop (30));
+    auto transport = r.removeFromTop (84).reduced (14, 0);
+    auto mid = [&transport, &centreY] (int w, int h) { return centreY (transport.removeFromLeft (w), h); };
+    // сначала правая часть (метроном, громкость), потом левая; узко -- короче подписи
+    auto wide = transport.getWidth() > 1040, medium = transport.getWidth() > 900;
+    auto vol = transport.removeFromRight (wide ? 190 : 110);
+    masterLabel.setVisible (wide);
+    if (wide)
+        masterLabel.setBounds (centreY (vol.removeFromLeft (66), 24));
+    masterVol.setBounds (centreY (vol.withTrimmedLeft (8), 24));
+    transport.removeFromRight (12);
+    metroMore.setButtonText (wide ? u8 ("→ ") + engine.metroRoute().text() : juce::String());
+    metroMore.setBounds (centreY (transport.removeFromRight (wide ? 84 : 40), 44));
+    transport.removeFromRight (4);
+    metroBtn.setButtonText (medium ? u8 ("Метроном") : juce::String());
+    metroBtn.setBounds (centreY (transport.removeFromRight (medium ? 134 : 44), 44));
+    transport.removeFromRight (12);
+    auto roomy = transport.getWidth() > 690;
+    toStartBtn.setBounds (mid (44, 44));
+    transport.removeFromLeft (8);
+    playBtn.setBounds (mid (60, 60));
+    transport.removeFromLeft (8);
+    stopBtn.setBounds (mid (44, 44));
+    transport.removeFromLeft (8);
+    loopBtn.setButtonText (roomy ? u8 ("Петля") : juce::String());
+    loopBtn.setBounds (mid (roomy ? 104 : 44, 44));
+    transport.removeFromLeft (16);
+    auto timeBox = mid (128, 56);
+    timeLabel.setBounds (timeBox.removeFromTop (34));
     barLabel.setBounds (timeBox);
-    tempoBtn.setBounds (row1.removeFromRight (120).reduced (2, 6));
-    row1.removeFromRight (10);
-    auto chords = row1;
-    chordNow.setBounds (chords.removeFromLeft (juce::jmin (120, chords.getWidth() / 2)));
-    chordNext.setBounds (chords.withTrimmedLeft (8));
+    transport.removeFromLeft (22);
+    chordNow.setBounds (mid (roomy ? 86 : 64, 52));
+    chordNext.setBounds (mid (roomy ? 66 : 52, 52));
+    transport.removeFromLeft (18);
+    tempoBtn.setVisible (transport.getWidth() >= 80);
+    tempoBtn.setBounds (mid (juce::jmin (124, transport.getWidth()), 30));
 
-    transport.removeFromTop (8);
-    auto row2 = transport;
-    metroBtn.setBounds (row2.removeFromLeft (96).reduced (2));
-    countBox.setBounds (row2.removeFromLeft (136).reduced (2));
-    soundBox.setBounds (row2.removeFromLeft (98).reduced (2));
-    metroOut.setBounds (row2.removeFromLeft (166).reduced (2));
-    accentBtn.setBounds (row2.removeFromLeft (74).reduced (2));
-    metroLabel.setBounds (row2.removeFromLeft (58).withTrimmedLeft (4));
-    metroVol.setBounds (row2.removeFromLeft (juce::jmin (150, row2.getWidth())).reduced (4, 0));
-
-    r.removeFromTop (10);
-    board.setBounds (r);
-    // общая громкость музыки -- в углу над дорожками
-    masterLabel.setBounds (r.getX() + 8, r.getY() + 10, 56, 26);
-    masterVol.setBounds (r.getX() + 64, r.getY() + 10, Board::headerWidth - 64 - 90, 26);
-    accountBtn.setButtonText (api.token.isEmpty() ? u8 ("Подключить") : u8 ("Отключить"));
+    board.setBounds (r.withTrimmedTop (1));
 }
 
 bool MainComponent::keyPressed (const juce::KeyPress& key)
@@ -476,26 +630,39 @@ bool MainComponent::keyPressed (const juce::KeyPress& key)
         return code == latin || code == juce::CharacterFunctions::toLowerCase ((juce::juce_wchar) latin) || ch == ru
                || ch == juce::CharacterFunctions::toUpperCase (ru);
     };
-    if (ctrl && is ('Z', U'я'))
+    if (! concertMode && ctrl && is ('Z', U'я'))
         key.getModifiers().isShiftDown() ? board.redo() : board.undo();
-    else if (ctrl && is ('Y', U'н'))
+    else if (! concertMode && ctrl && is ('Y', U'н'))
         board.redo();
-    else if (ctrl && is ('C', U'с'))
+    else if (! concertMode && ctrl && is ('C', U'с'))
         board.copy();
-    else if (ctrl && is ('X', U'ч'))
+    else if (! concertMode && ctrl && is ('X', U'ч'))
         board.cutOut();
-    else if (ctrl && is ('V', U'м'))
+    else if (! concertMode && ctrl && is ('V', U'м'))
         board.paste();
-    else if (ctrl && is ('D', U'в'))
+    else if (! concertMode && ctrl && is ('D', U'в'))
         board.duplicate();
-    else if (code == juce::KeyPress::deleteKey || code == juce::KeyPress::backspaceKey)
+    else if (! concertMode && (code == juce::KeyPress::deleteKey || code == juce::KeyPress::backspaceKey))
         board.deleteSelected();
     else if (code == juce::KeyPress::escapeKey)
-        board.deselect();
-    else if (! ctrl && is ('S', U'ы'))
+    {
+        if (autoStartAt > 0)
+        {
+            autoStartAt = 0;
+            concertView.countdown = -1;
+            say (u8 ("Ждём: следующая не начнётся сама. Пробел — играть."));
+        }
+        else if (! concertMode)
+            board.deselect();
+    }
+    else if (! concertMode && ! ctrl && is ('S', U'ы'))
         board.split();
     else if (code == juce::KeyPress::spaceKey)
+    {
+        autoStartAt = 0;
+        concertView.countdown = -1;
         togglePlay();
+    }
     else if (code == juce::KeyPress::homeKey)
         engine.setPosition (engine.loopOn ? engine.loopStart() : 0.0);
     else if (code == juce::KeyPress::returnKey)
@@ -508,7 +675,7 @@ bool MainComponent::keyPressed (const juce::KeyPress& key)
         stepSetlist (1);
     else if (code == juce::KeyPress::pageUpKey)
         stepSetlist (-1);
-    else if (key.getTextCharacter() == 'l' || key.getTextCharacter() == 'L' || key.getTextCharacter() == U'д' || key.getTextCharacter() == U'Д')
+    else if (! concertMode && (key.getTextCharacter() == 'l' || key.getTextCharacter() == 'L' || key.getTextCharacter() == U'д' || key.getTextCharacter() == U'Д'))
     {
         loopBtn.setToggleState (! loopBtn.getToggleState(), juce::dontSendNotification);
         toggleLoop();
@@ -606,6 +773,8 @@ void MainComponent::rebuildLibrary()
     library.setPlaylists (Store::parsePlaylists (data));
     library.setCurrent (current);
     updateTitle();
+    preload();
+    refreshConcert();
 }
 
 // ---------------------------------------------------------------- сайт
@@ -625,7 +794,7 @@ void MainComponent::connect()
                                                 safe->store.saveToken ({});
                                                 safe->library.setConnected (false);
                                                 safe->say (u8 ("Программа отключена от сайта"));
-                                                safe->resized();
+                                                safe->updateTitle();
                                             }));
         return;
     }
@@ -656,7 +825,7 @@ void MainComponent::connect()
                 safe->api.token = token;
                 safe->store.saveToken (token);
                 safe->library.setConnected (true);
-                safe->resized();
+                safe->updateTitle();
                 safe->sync();
             });
         });
@@ -688,7 +857,7 @@ void MainComponent::sync()
                     safe->api.token = {};
                     safe->store.saveToken ({});
                     safe->library.setConnected (false);
-                    safe->resized();
+                    safe->updateTitle();
                 }
                 return;
             }
@@ -876,6 +1045,12 @@ void MainComponent::stepSetlist (int delta)
         say (delta > 0 ? u8 ("Это последняя песня сет-листа") : u8 ("Это первая песня сет-листа"));
         return;
     }
+    if (concertMode)
+    {
+        // на сцене: играла песня -- следующая сразу играет; стояли -- готова, пробел -- играть
+        cueConcert (next, engine.isPlaying());
+        return;
+    }
     open (list[next]);
 }
 
@@ -945,19 +1120,337 @@ void MainComponent::open (const juce::String& id)
 
 void MainComponent::updateTitle()
 {
-    songTitle.setText (current.isEmpty() ? u8 ("Откройте песню: двойной щелчок слева") : song.title + u8 ("  ·  ") + song.setLabel,
-                       juce::dontSendNotification);
-    auto i = library.setlist.indexOf (current);
-    setPos.setText (i >= 0 ? u8 ("сет-лист: ") + juce::String (i + 1) + u8 (" из ") + juce::String (library.setlist.size())
-                           : juce::String(),
-                    juce::dontSendNotification);
-    prevBtn.setEnabled (! library.setlist.isEmpty());
-    nextBtn.setEnabled (! library.setlist.isEmpty());
+    songTitle.setText (current.isEmpty() ? u8 ("Откройте песню: двойной щелчок слева") : song.title, juce::dontSendNotification);
+    juce::StringArray meta;
+    if (current.isNotEmpty())
+    {
+        meta.add (song.setLabel);
+        meta.add (sessionDirty ? u8 ("не сохранено") : u8 ("сохранено"));
+    }
+    songMeta.setText (meta.joinIntoString (u8 (" · ")), juce::dontSendNotification);
+    auto& list = library.setlist;
+    auto i = list.indexOf (current);
+    setPos.setButtonText (list.isEmpty() ? u8 ("Сет-лист пуст")
+                                         : u8 ("Сет-лист ") + (i >= 0 ? juce::String (i + 1) : juce::String ("–")) + " / " + juce::String (list.size()));
+    setPos.setTooltip (u8 ("Подготовка концерта: песни по порядку, всё заранее в памяти"));
+    auto next = i < 0 ? 0 : i + 1;
+    juce::String nextTitle;
+    if (juce::isPositiveAndBelow (next, list.size()))
+        if (auto* e = library.find (list[next]))
+            nextTitle = e->title;
+    prevBtn.setEnabled (i > 0);
+    nextBtn.setEnabled (nextTitle.isNotEmpty());
+    nextBtn.setButtonText (nextTitle.isNotEmpty() ? nextTitle : (list.isEmpty() ? u8 ("Следующая") : u8 ("Конец списка")));
     juce::String tempo = song.bpm > 0 ? juce::String (song.bpm, std::abs (song.bpm - std::round (song.bpm)) < 0.05 ? 0 : 1) + " BPM" : u8 ("темп?");
     if (song.key.isNotEmpty())
         tempo << u8 (" · ") << song.key;
     tempoBtn.setButtonText (current.isEmpty() ? u8 ("темп") : tempo);
     tempoBtn.setEnabled (current.isNotEmpty());
+    accountBtn.setButtonText (api.token.isEmpty() ? u8 ("Подключить") : u8 ("Отключить"));
+    concertName.setText (concert.name, juce::dontSendNotification);
+    resized();
+}
+
+// ---------------------------------------------------------------- вид
+
+void MainComponent::restyle()
+{
+    auto label = [] (juce::Label& l, float size, juce::Colour c, bool bold = false) {
+        l.setFont (juce::FontOptions (size, bold ? juce::Font::bold : juce::Font::plain));
+        l.setColour (juce::Label::textColourId, c);
+    };
+    label (songTitle, 15.0f, text, true);
+    label (songMeta, 12.0f, muted);
+    label (concertName, 14.0f, muted);
+    label (timeLabel, 28.0f, text, true);
+    label (barLabel, 12.0f, muted);
+    label (chordNow, 34.0f, accent, true);
+    label (chordNext, 18.0f, muted);
+    label (status, 12.5f, muted);
+    label (metroLabel, 12.5f, muted);
+    label (masterLabel, 13.0f, muted);
+    label (metroTitle, 15.0f, text, true);
+    for (auto* b : { &rehearsalBtn, &concertBtn })
+    {
+        b->setColour (juce::TextButton::buttonColourId, juce::Colours::transparentBlack);
+        b->setColour (juce::TextButton::textColourOffId, muted);
+    }
+    setPos.setColour (juce::TextButton::buttonColourId, juce::Colours::transparentBlack);
+    setPos.setColour (juce::TextButton::textColourOffId, text);
+    hideLibBtn.setColour (juce::TextButton::buttonColourId, panel);
+    accountBtn.setColour (juce::TextButton::buttonColourId, juce::Colours::transparentBlack);
+    for (auto* b : { &tempoBtn, &prepareBtn })
+        b->setColour (juce::TextButton::buttonColourId, panelHi);
+    metroPanel.setColour (juce::ResizableWindow::backgroundColourId, panel);
+    library.restyle();
+    board.restyle();
+    concertView.refresh();
+    repaint();
+}
+
+void MainComponent::applyTheme (int index)
+{
+    setTheme (index);
+    settings().setValue ("theme", index);
+    look.refresh();
+    sendLookAndFeelChange();
+    restyle();
+    for (auto* d : themeDots)
+        d->repaint();
+    say (u8 ("Тема «") + u8 (themes[index].name) + u8 ("»"));
+}
+
+void MainComponent::showMetro()
+{
+    if (metroBox != nullptr)
+        return;
+    // панель -- наша: окно-выноска показывает её и не удаляет
+    auto* box = new juce::CallOutBox (metroPanel, metroMore.getScreenBounds(), nullptr);
+    box->setAlwaysOnTop (true);
+    metroBox = box;
+    box->enterModalState (true, nullptr, true);
+}
+
+void MainComponent::updatePills()
+{
+    auto* device = engine.devices.getCurrentAudioDevice();
+    if (device == nullptr)
+    {
+        audioPill.dot = bad;
+        audioPill.setButtonText (u8 ("Звук не запущен — нажмите"));
+    }
+    else
+    {
+        auto rate = juce::jmax (1.0, device->getCurrentSampleRate());
+        auto ms = (device->getCurrentBufferSizeSamples() + device->getOutputLatencyInSamples()) * 1000.0 / rate;
+        auto cpu = engine.devices.getCpuUsage();
+        auto xruns = device->getXRunCount();
+        juce::String t = engine.devices.getCurrentAudioDeviceType() + u8 (" · ") + juce::String (ms, 1).replace (".", ",") + u8 (" мс · CPU ")
+                         + juce::String (juce::roundToInt (cpu * 100)) + "%";
+        if (xruns > 0)
+            t << u8 (" · пропусков ") << xruns;
+        audioPill.dot = cpu > 0.8 || xruns > 0 ? accent : good;
+        audioPill.setButtonText (t);
+    }
+    auto ids = library.setlist;
+    int ready = 0, local = 0;
+    for (auto& id : ids)
+    {
+        auto files = filesOf (id);
+        if (files.isEmpty())
+            continue;
+        ++local;
+        ready += FileCache::shared().readiness (files) > 0.99f ? 1 : 0;
+    }
+    memoryPill.dot = ready == local ? good : accent;
+    memoryPill.setButtonText (ids.isEmpty() ? u8 ("Сет-лист пуст")
+                                            : juce::String (ready) + u8 (" из ") + juce::String (ids.size()) + u8 (" песен в памяти"));
+    audioPill.repaint();
+    memoryPill.repaint();
+}
+
+// ---------------------------------------------------------------- концерт
+
+juce::Array<juce::File> MainComponent::filesOf (const juce::String& id)
+{
+    juce::Array<juce::File> files;
+    auto* e = library.find (id);
+    if (e == nullptr || ! e->local)
+        return files;
+    for (auto& l : Store::loadSession (e->song))
+    {
+        if (l.clips.empty() && ! l.cut)
+            files.addIfNotAlreadyThere (l.file);
+        for (auto& c : l.clips)
+            files.addIfNotAlreadyThere (c.file);
+    }
+    return files;
+}
+
+double MainComponent::songSeconds (const LocalSong& s)
+{
+    double len = 0;
+    for (auto& l : Store::loadSession (s))
+    {
+        if (l.clips.empty() && ! l.cut)
+            len = juce::jmax (len, engine.fileSeconds (l.file));
+        for (auto& c : l.clips)
+            len = juce::jmax (len, c.end());
+    }
+    return len;
+}
+
+StageItem MainComponent::describe (const juce::String& id)
+{
+    StageItem it;
+    it.id = id;
+    it.after = concert.afterOf (id);
+    if (auto* e = library.find (id))
+    {
+        it.title = e->title;
+        it.version = e->label;
+        it.local = e->local;
+        if (e->local)
+        {
+            it.key = e->song.key;
+            it.bpm = e->song.bpm;
+            it.seconds = songSeconds (e->song);
+            it.ready = FileCache::shared().readiness (filesOf (id));
+        }
+        else if (auto s = std::find_if (library.songs().begin(), library.songs().end(), [e] (auto& x) { return x.id == e->item.songId; });
+                 s != library.songs().end())
+        {
+            it.key = s->key;
+            it.bpm = s->bpm;
+        }
+    }
+    else
+        it.title = u8 ("(песни больше нет)");
+    return it;
+}
+
+void MainComponent::preload()
+{
+    // в память: открытая песня, следующая, потом весь сет-лист по порядку
+    juce::Array<juce::File> files;
+    auto& list = library.setlist;
+    auto i = list.indexOf (current);
+    if (current.isNotEmpty())
+        files.addArray (filesOf (current));
+    if (i >= 0 && i + 1 < list.size())
+        files.addArray (filesOf (list[i + 1]));
+    for (auto& id : list)
+        files.addArray (filesOf (id));
+    FileCache::shared().want (files);
+}
+
+void MainComponent::refreshConcert()
+{
+    auto& list = library.setlist;
+    concertView.items.clear();
+    for (auto& id : list)
+        concertView.items.push_back (describe (id));
+    concertView.now = list.indexOf (current);
+    concertView.countdown = -1;
+    concertView.refresh();
+    updatePills();
+}
+
+void MainComponent::cueConcert (int index, bool playNow)
+{
+    auto& list = library.setlist;
+    if (! juce::isPositiveAndBelow (index, list.size()))
+        return;
+    autoStartAt = 0;
+    engine.pause();
+    open (list[index]);
+    if (current != list[index])
+        return;                                  // не скачана -- качается, откроется сама
+    engine.countBars = concert.countIn ? 1 : countBox.getSelectedId() - 1;
+    if (playNow)
+        engine.play();
+}
+
+void MainComponent::songEnded()
+{
+    // песня доиграла: дальше -- как задано для неё в концерте
+    auto& list = library.setlist;
+    auto i = list.indexOf (current);
+    if (! concertMode || i < 0)
+        return;
+    auto after = concert.afterOf (current);
+    if (i + 1 >= list.size())
+    {
+        say (u8 ("Концерт окончен. Спасибо!"));
+        return;
+    }
+    cueConcert (i + 1, after == Concert::rightAway);
+    if (after == Concert::autoNext)
+    {
+        autoStartAt = juce::Time::getMillisecondCounterHiRes() + concert.gap * 1000.0;
+        say (u8 ("Следующая начнётся сама через ") + juce::String (concert.gap) + u8 (" с. Esc — подождать, пробел — сразу."));
+    }
+    else if (after == Concert::stop)
+        say (u8 ("Следующая готова: «") + song.title + u8 ("». Пробел — играть."));
+}
+
+void MainComponent::setMode (bool on)
+{
+    concertMode = on;
+    concertBtn.setToggleState (on, juce::dontSendNotification);
+    rehearsalBtn.setToggleState (! on, juce::dontSendNotification);
+    for (auto* b : { &rehearsalBtn, &concertBtn })
+    {
+        b->setColour (juce::TextButton::buttonOnColourId, accent);
+        b->setColour (juce::TextButton::textColourOnId, ink);
+    }
+    if (! on)
+        engine.countBars = countBox.getSelectedId() - 1;
+    if (! on && lockBtn.getToggleState())
+    {
+        lockBtn.setToggleState (false, juce::dontSendNotification);
+        setLocked (false);
+    }
+    if (on)
+    {
+        refreshConcert();
+        say (library.setlist.isEmpty() ? u8 ("Сет-лист пуст — «Подготовка концерта» вверху")
+                                       : u8 ("Концерт: пробел — играть, PageDown — следующая, Enter — стоп. Блокировка — от случайных нажатий."));
+    }
+    resized();
+    repaint();
+    grabKeyboardFocus();
+}
+
+void MainComponent::setLocked (bool on)
+{
+    lockBtn.setToggleState (on, juce::dontSendNotification);
+    lockBtn.setButtonText (on ? u8 ("Сцена заблокирована") : u8 ("Заблокировать"));
+    concertView.setLocked (on);
+    for (auto* c : std::initializer_list<juce::Component*> { &rehearsalBtn, &concertBtn, &prepareBtn, &memoryPill, &audioPill })
+        c->setEnabled (! on);
+    for (auto* d : themeDots)
+        d->setEnabled (! on);
+    resized();
+    grabKeyboardFocus();
+}
+
+void MainComponent::showPrepare()
+{
+    auto* p = new PrepareConcert (library, concert, library.setlist);
+    p->describe = [this] (const juce::String& id) { return describe (id); };
+    p->filesOf = [this] (const juce::String& id) { return filesOf (id); };
+    p->onDownload = [this] (const juce::String& id) { download (id, false); };
+    p->onChanged = [this] {
+        store.saveSetlist (library.setlist);
+        store.saveConcert (concert);
+        library.refresh();
+        updateTitle();
+        preload();
+        refreshConcert();
+    };
+    juce::Component::SafePointer<MainComponent> safe (this);
+    p->onStart = [safe, p] {
+        if (safe == nullptr)
+            return;
+        if (auto* w = p->findParentComponentOfClass<juce::DialogWindow>())
+            w->exitModalState (0);
+        safe->setMode (true);
+        if (! safe->engine.isPlaying() && ! safe->library.setlist.isEmpty() && safe->library.setlist.indexOf (safe->current) != 0)
+            safe->cueConcert (0, false);
+    };
+    auto area = getScreenBounds();
+    p->setSize (juce::jmin (1240, area.getWidth() - 40), juce::jmin (760, area.getHeight() - 40));
+    juce::DialogWindow::LaunchOptions o;
+    o.content.setOwned (p);
+    o.dialogTitle = u8 ("Подготовка концерта");
+    o.dialogBackgroundColour = panel;
+    o.escapeKeyTriggersCloseButton = true;
+    o.useNativeTitleBar = true;
+    o.resizable = true;
+    o.componentToCentreAround = this;
+    o.launchAsync();
+    p->rebuild();
 }
 
 void MainComponent::saveSession()
@@ -1184,15 +1677,35 @@ void MainComponent::showTempo()
 void MainComponent::timerCallback()
 {
     auto playing = engine.isPlaying();
-    playBtn.setButtonText (playing ? u8 ("❚❚") : u8 ("▶"));
+    if (playBtn.icon != (playing ? Icon::pause : Icon::play))
+    {
+        playBtn.icon = playing ? Icon::pause : Icon::play;
+        playBtn.repaint();
+    }
     // во время игры ноутбук не засыпает и экран не гаснет
-    juce::Desktop::setScreenSaverEnabled (! playing);
+    juce::Desktop::setScreenSaverEnabled (! playing && autoStartAt <= 0);
     auto pos = engine.position();
-    timeLabel.setText (engine.isCounting() ? u8 ("отсчёт…") : clock (pos, true) + "  /  " + clock (engine.length()),
-                       juce::dontSendNotification);
+    // песня доиграла сама (не пауза) -- концерт идёт дальше
+    if (wasPlaying && ! playing && engine.length() > 0 && pos >= engine.length() - 0.1)
+        songEnded();
+    wasPlaying = playing;
+    if (autoStartAt > 0)
+    {
+        auto left = (autoStartAt - juce::Time::getMillisecondCounterHiRes()) / 1000.0;
+        concertView.countdown = left;
+        if (left <= 0)
+        {
+            autoStartAt = 0;
+            concertView.countdown = -1;
+            if (! engine.isPlaying() && ! engine.tracks().empty())
+                engine.play();
+        }
+    }
+    timeLabel.setText (engine.isCounting() ? u8 ("отсчёт…") : clock (pos, true), juce::dontSendNotification);
     int beat = 0;
     auto bar = board.barAt (pos, beat);
-    barLabel.setText (bar > 0 ? u8 ("такт ") + juce::String ((int) bar) + u8 ("  ·  доля ") + juce::String (beat) : juce::String(),
+    barLabel.setText ((bar > 0 ? u8 ("такт ") + juce::String ((int) bar) + u8 (" · доля ") + juce::String (beat) + u8 (" · ") : juce::String())
+                          + u8 ("из ") + clock (engine.length()),
                       juce::dontSendNotification);
     // аккорд сейчас и следующий
     juce::String now, next;
@@ -1210,9 +1723,35 @@ void MainComponent::timerCallback()
     chordNext.setText (next.isNotEmpty() ? u8 ("→ ") + next : juce::String(), juce::dontSendNotification);
     if (loopBtn.getToggleState() != engine.loopOn.load())
         loopBtn.setToggleState (engine.loopOn.load(), juce::dontSendNotification);
-    board.tick();
+    if (concertMode)
+        concertView.tick();
+    else
+        board.tick();
+    // плашки звука и памяти -- дважды в секунду
+    auto ms = juce::Time::getMillisecondCounter();
+    if (ms - lastPill > 500)
+    {
+        lastPill = ms;
+        updatePills();
+        if (concertMode)
+        {
+            bool changed = false;
+            for (auto& item : concertView.items)
+                if (item.local && item.ready < 0.999f)
+                {
+                    auto r = FileCache::shared().readiness (filesOf (item.id));
+                    changed = changed || std::abs (r - item.ready) > 0.001f;
+                    item.ready = r;
+                }
+            if (changed)
+                concertView.repaint();
+        }
+    }
     if (sessionDirty && ! juce::ModifierKeys::currentModifiers.isAnyMouseButtonDown())
+    {
         saveSession();
+        updateTitle();
+    }
 }
 
 // ---------------------------------------------------------------- звуковая карта

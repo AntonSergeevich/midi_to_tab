@@ -13,7 +13,7 @@ public:
     explicit Board (Engine& engine);
     ~Board() override;
 
-    static constexpr int headerWidth = 340, rulerHeight = 46;
+    static constexpr int headerWidth = 212, rulerHeight = 46, inspectorWidth = 252;
 
     // модель: дорожки песни (то же, что играет звук)
     std::vector<Lane> lanes;
@@ -53,6 +53,12 @@ public:
     void updateTools();
     void showFx (int lane);
     void renameLane (int lane);
+    void selectLane (int lane);                 // выбрать дорожку: подсветка и панель свойств
+    void laneChanged (int lane, juce::Component* from);  // громкость/цвет/выход -- в звук, в шапку и в панель
+    void colourMenu (int lane);
+    void restyle();                              // сменили тему
+    void setInspectorShown (bool on);
+    bool inspectorShown = true;
 
     void paint (juce::Graphics&) override;
     void paintOverChildren (juce::Graphics&) override;
@@ -109,6 +115,7 @@ private:
     class Overlay;
     class Thumbs;
     class FxPanel;
+    class Inspector;
 
     std::unique_ptr<Thumbs> thumbs;
     std::unique_ptr<Ruler> ruler;
@@ -116,8 +123,10 @@ private:
     std::vector<std::unique_ptr<LaneRow>> rows;
     juce::Viewport view;
     juce::Component holder;
-    juce::TextButton addBtn, zoomIn, zoomOut, zoomFit;
-    juce::TextButton splitBtn, copyBtn, cutBtn, pasteBtn, delBtn, clearBtn, undoBtn, redoBtn;
+    std::unique_ptr<Inspector> inspector;
+    juce::Viewport inspectorView;
+    juce::TextButton addBtn, zoomIn, zoomOut, zoomFit, propsBtn;
+    ui::ToolButton splitBtn, copyBtn, cutBtn, pasteBtn, delBtn, clearBtn, undoBtn, redoBtn;
     juce::ScrollBar hScroll { false };
 
     double regionA = 0, regionB = 0;

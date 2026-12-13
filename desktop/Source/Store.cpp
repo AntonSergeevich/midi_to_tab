@@ -244,6 +244,7 @@ std::vector<Lane> Store::loadSession (const LocalSong& song)
             l.solo = (bool) v["solo"];
             l.out = Route::fromId (v.hasProperty ("out") ? (int) v["out"] : 1);
             l.height = v.hasProperty ("height") ? juce::jlimit (44, 260, (int) v["height"]) : 76;
+            l.color = v.hasProperty ("color") ? juce::jlimit (-1, 5, (int) v["color"]) : -1;
             if (auto* clips = v["clips"].getArray())
                 for (auto& c : *clips)
                 {
@@ -293,6 +294,7 @@ void Store::saveSession (const LocalSong& song, const std::vector<Lane>& lanes)
         o->setProperty ("solo", l.solo);
         o->setProperty ("out", l.out.toId());
         o->setProperty ("height", l.height);
+        o->setProperty ("color", l.color);
         juce::Array<juce::var> clips;
         for (auto& c : l.clips)
         {
@@ -353,6 +355,35 @@ void Store::saveSetlist (const juce::StringArray& ids) const
     for (auto& s : ids)
         a.add (s);
     root.getChildFile ("setlist.json").replaceWithText (juce::JSON::toString (juce::var (a)));
+}
+
+Concert Store::loadConcert() const
+{
+    Concert c;
+    auto data = juce::JSON::parse (root.getChildFile ("concert.json"));
+    c.name = data["name"].toString();
+    if (c.name.isEmpty())
+        c.name = juce::String::fromUTF8 ("Концерт");
+    if (data.hasProperty ("gap"))
+        c.gap = juce::jlimit (0, 120, (int) data["gap"]);
+    c.countIn = (bool) data["countIn"];
+    if (auto* o = data["after"].getDynamicObject())
+        for (auto& p : o->getProperties())
+            c.after[p.name.toString()] = juce::jlimit (0, 2, (int) p.value);
+    return c;
+}
+
+void Store::saveConcert (const Concert& c) const
+{
+    auto* o = new juce::DynamicObject();
+    o->setProperty ("name", c.name);
+    o->setProperty ("gap", c.gap);
+    o->setProperty ("countIn", c.countIn);
+    auto* after = new juce::DynamicObject();
+    for (auto& [id, a] : c.after)
+        after->setProperty (id, a);
+    o->setProperty ("after", juce::var (after));
+    root.getChildFile ("concert.json").replaceWithText (juce::JSON::toString (juce::var (o)));
 }
 
 std::vector<RemoteSong> Store::parseLibrary (const juce::var& library)

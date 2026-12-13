@@ -69,13 +69,32 @@ void Library::setConnected (bool yes)
 
 void Library::paint (juce::Graphics& g)
 {
-    g.setColour (panel);
-    g.fillRoundedRectangle (getLocalBounds().toFloat(), 10.0f);
+    g.fillAll (bg);
+}
+
+void Library::restyle()
+{
+    list.setColour (juce::ListBox::backgroundColourId, bg);
+    empty.setColour (juce::Label::textColourId, muted);
+    search.setTextToShowWhenEmpty (u8 ("Найти песню"), muted);
+    search.setColour (juce::TextEditor::backgroundColourId, panel);
+    search.setColour (juce::TextEditor::outlineColourId, juce::Colours::transparentBlack);
+    for (auto* b : { &libTab, &setTab })
+    {
+        b->setColour (juce::TextButton::buttonColourId, panel);
+        b->setColour (juce::TextButton::buttonOnColourId, accent);
+        b->setColour (juce::TextButton::textColourOnId, ink);
+        b->setColour (juce::TextButton::textColourOffId, muted);
+    }
+    for (auto* b : { &syncBtn, &ownBtn, &addOpenBtn })
+        b->setColour (juce::TextButton::buttonColourId, panel);
+    list.repaint();
+    repaint();
 }
 
 void Library::resized()
 {
-    auto r = getLocalBounds().reduced (8);
+    auto r = getLocalBounds();
     auto tabs = r.removeFromTop (32);
     libTab.setBounds (tabs.removeFromLeft (tabs.getWidth() / 2).reduced (2, 0));
     setTab.setBounds (tabs.reduced (2, 0));

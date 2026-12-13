@@ -4,6 +4,7 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "Api.h"
 #include "Board.h"
+#include "Concert.h"
 #include "Engine.h"
 #include "Library.h"
 #include "Store.h"
@@ -40,17 +41,35 @@ private:
     std::unique_ptr<juce::FileChooser> chooser;
 
     // верх
-    juce::Label logo, songTitle, setPos;
-    juce::TextButton accountBtn, audioBtn, hideLibBtn;
+    juce::Label songTitle, songMeta, concertName;
+    juce::TextButton setPos;
+    juce::Rectangle<int> logoArea, modeArea;
+    juce::TextButton accountBtn, hideLibBtn, rehearsalBtn, concertBtn, prepareBtn;
+    ui::IconButton prevBtn { ui::Icon::prev }, nextBtn { ui::Icon::next };
+    ui::IconButton lockBtn { ui::Icon::lock, juce::String::fromUTF8 ("Заблокировать") };
+    ui::Pill audioPill, memoryPill;
+    juce::OwnedArray<ui::ThemeDot> themeDots;
     // транспорт
-    juce::TextButton toStartBtn, playBtn, stopBtn, loopBtn, tempoBtn, prevBtn, nextBtn;
+    ui::IconButton toStartBtn { ui::Icon::toStart }, playBtn { ui::Icon::play }, stopBtn { ui::Icon::stop };
+    ui::IconButton loopBtn { ui::Icon::repeat, juce::String::fromUTF8 ("Петля") };
+    juce::TextButton tempoBtn;
     juce::Label timeLabel, barLabel, chordNow, chordNext;
     juce::Slider masterVol;
-    // метроном
-    juce::TextButton metroBtn, accentBtn;
+    // метроном: кнопка в транспорте, настройки -- во всплывающей панели
+    ui::IconButton metroBtn { ui::Icon::metro, juce::String::fromUTF8 ("Метроном") };
+    ui::IconButton metroMore { ui::Icon::chevron };
+    juce::Component metroPanel;
+    juce::Component::SafePointer<juce::CallOutBox> metroBox;
+    juce::TextButton accentBtn;
     juce::ComboBox countBox, soundBox, metroOut;
     juce::Slider metroVol;
-    juce::Label metroLabel, masterLabel;
+    juce::Label metroLabel, masterLabel, metroTitle;
+    // концерт
+    ConcertView concertView { engine };
+    Concert concert;
+    bool concertMode = false, wasPlaying = false;
+    double autoStartAt = 0;                      // мс: когда начнётся следующая сама (0 -- нет)
+    juce::uint32 lastPill = 0;
     // низ
     juce::Label status;
     bool libraryShown = true;
@@ -87,6 +106,20 @@ private:
     void ensureAllOutputs();
     void refreshOutputs();
     void updateTitle();
+    void setMode (bool concertOn);
+    void setLocked (bool on);
+    void applyTheme (int index);
+    void restyle();
+    void showMetro();
+    void showPrepare();
+    void songEnded();
+    void cueConcert (int index, bool playNow);
+    void refreshConcert();
+    void preload();
+    void updatePills();
+    StageItem describe (const juce::String& id);
+    juce::Array<juce::File> filesOf (const juce::String& id);
+    double songSeconds (const LocalSong& s);
     int libraryWidth() const { return juce::jlimit (250, 340, (getWidth() - 24) * 28 / 100); }
     juce::PropertiesFile& settings() { return *props.getUserSettings(); }
 };

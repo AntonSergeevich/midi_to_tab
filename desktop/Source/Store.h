@@ -1,4 +1,5 @@
 #pragma once
+#include <map>
 #include <juce_core/juce_core.h>
 
 // Что лежит на этом компьютере: %APPDATA%/NASLUX Stage/songs/<песня>/<набор>/
@@ -75,6 +76,7 @@ struct Lane
     bool mute = false, solo = false;
     Route out;
     int height = 76;
+    int color = -1;                              // цвет из палитры темы; -1 -- по номеру дорожки
     std::vector<ClipSpec> clips;                 // пусто и cut == false -- весь файл с 0:00
     bool cut = false;                            // куски уже заданы: пусто -- значит, всё удалили
     FxSpec fx;
@@ -120,6 +122,27 @@ struct RemoteSong
     std::vector<RemoteItem> sets;
 };
 
+// Концерт: песни -- это сет-лист (по порядку), а здесь -- что делать после
+// каждой песни, пауза между песнями и отсчёт перед песней
+struct Concert
+{
+    enum After { stop = 0, autoNext = 1, rightAway = 2 };
+    juce::String name;
+    std::map<juce::String, int> after;           // ключ песни -> After
+    int gap = 8;                                 // секунд до следующей при autoNext
+    bool countIn = false;                        // такт щелчков перед каждой песней
+    int afterOf (const juce::String& id) const
+    {
+        auto it = after.find (id);
+        return it != after.end() ? it->second : stop;
+    }
+    static juce::StringArray afterNames()
+    {
+        return { juce::String::fromUTF8 ("Стоп"), juce::String::fromUTF8 ("Следующая сама"),
+                 juce::String::fromUTF8 ("Сразу дальше") };
+    }
+};
+
 class Store
 {
 public:
@@ -154,6 +177,8 @@ public:
     // Сет-лист: ключи песен (songId/setId) по порядку
     juce::StringArray loadSetlist() const;
     void saveSetlist (const juce::StringArray& ids) const;
+    Concert loadConcert() const;
+    void saveConcert (const Concert& c) const;
 
     // Ответ /api/app/library -> песни сайта с наборами
     static std::vector<RemoteSong> parseLibrary (const juce::var& library);

@@ -6,6 +6,7 @@
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "Store.h"
+#include "FileCache.h"
 
 // Звук: дорожка -- это куски файлов на ленте. Каждый кусок читается с диска
 // с запасом вперёд (в памяти -- секунды, а не песня: на слабом ноутбуке это
@@ -43,6 +44,7 @@ public:
         ClipSpec spec;
         double sourceRate = 44100;
         juce::int64 length = 0;                  // сэмплов в файле
+        FileCache::Block memory;                 // файл в памяти (концерт) или пусто -- с диска
         std::unique_ptr<juce::AudioFormatReaderSource> reader;
         std::unique_ptr<juce::BufferingAudioSource> disk;
         std::unique_ptr<Feeder> feeder;
@@ -169,6 +171,7 @@ private:
     int countClicks = 0;
 
     std::unique_ptr<Clip> openClip (const juce::File& file, juce::String& error);
+    juce::AudioFormatReader* openReader (const juce::File& f, FileCache::Block& keep);
     void loadHead (Clip& c, double from, double to);
     void positionClip (Clip& c, double seconds, bool flush);
     void applyParams (Track& t, const Lane& lane);

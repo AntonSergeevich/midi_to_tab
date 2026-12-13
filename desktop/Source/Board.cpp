@@ -329,9 +329,7 @@ private:
         fx.high = (float) high.getValue();
         fx.reverb = (float) rev.getValue();
         fx.comp = comp.getToggleState();
-        if (board.onParams)
-            board.onParams (index);
-        board.rebuildLanesLook();
+        board.laneChanged (index, this);
     }
 };
 
@@ -345,9 +343,10 @@ public:
         auto& lane = ln();
         name.setText (lane.label, juce::dontSendNotification);
         name.setColour (juce::Label::textColourId, text);
-        name.setFont (juce::FontOptions (14.5f, juce::Font::bold));
+        name.setFont (juce::FontOptions (14.0f, juce::Font::bold));
+        name.setMinimumHorizontalScale (0.8f);
         name.setEditable (false, true, false);
-        name.setTooltip (u8 ("Двойной щелчок — переименовать"));
+        name.setTooltip (u8 ("Двойной щелчок — переименовать, правый — меню дорожки"));
         name.onTextChange = [this] {
             auto fresh = name.getText().trim();
             auto i2 = index;
@@ -360,40 +359,20 @@ public:
         for (auto* btn : { &muteBtn, &soloBtn })
         {
             btn->setClickingTogglesState (true);
+            btn->setColour (juce::TextButton::buttonColourId, juce::Colours::transparentBlack);
+            btn->setColour (juce::TextButton::textColourOffId, muted);
             addAndMakeVisible (btn);
         }
         muteBtn.setButtonText ("M");
         soloBtn.setButtonText ("S");
         muteBtn.setTooltip (u8 ("Заглушить дорожку"));
         soloBtn.setTooltip (u8 ("Только эта дорожка (можно несколько)"));
-        muteBtn.setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xffc0563f));
-        muteBtn.setColour (juce::TextButton::textColourOnId, text);
+        muteBtn.setColour (juce::TextButton::buttonOnColourId, bad);
+        muteBtn.setColour (juce::TextButton::textColourOnId, juce::Colour (0xff2b1010));
         muteBtn.setToggleState (lane.mute, juce::dontSendNotification);
         soloBtn.setToggleState (lane.solo, juce::dontSendNotification);
-        muteBtn.onClick = [this] { ln().mute = muteBtn.getToggleState(); params(); board.rebuildLanesLook(); };
-        soloBtn.onClick = [this] { ln().solo = soloBtn.getToggleState(); params(); board.rebuildLanesLook(); };
-
-        renameBtn.setButtonText (u8 ("✎"));
-        renameBtn.setTooltip (u8 ("Переименовать дорожку"));
-        renameBtn.onClick = [this] { board.renameLane (index); };
-        fxBtn.setButtonText ("FX");
-        fxBtn.setTooltip (u8 ("Эффекты дорожки: чистый голос, студия, зал, эквалайзер, компрессор"));
-        fxBtn.onClick = [this] { board.showFx (index); };
-        removeBtn.setButtonText (u8 ("×"));
-        removeBtn.setTooltip (u8 ("Убрать дорожку (вернуть — ↶ или Ctrl+Z)"));
-        removeBtn.onClick = [this] {
-            auto i2 = index;
-            juce::Component::SafePointer<Board> safe (&board);
-            juce::MessageManager::callAsync ([safe, i2] {
-                if (safe != nullptr)
-                    safe->edit ([i2] (std::vector<Lane>& l) { if (i2 < (int) l.size()) l.erase (l.begin() + i2); },
-                                u8 ("Дорожка убрана. Вернуть — ↶ (Ctrl+Z)"));
-            });
-        };
-        for (auto* btn : { &renameBtn, &fxBtn, &removeBtn })
-            addAndMakeVisible (btn);
-        if (lane.fx.active())
-            fxBtn.setColour (juce::TextButton::buttonColourId, accent.withAlpha (0.45f));
+        muteBtn.onClick = [this] { ln().mute = muteBtn.getToggleState(); board.laneChanged (index, this); board.rebuildLanesLook(); };
+        soloBtn.onClick = [this] { ln().solo = soloBtn.getToggleState(); board.laneChanged (index, this); board.rebuildLanesLook(); };
 
         vol.setSliderStyle (juce::Slider::LinearHorizontal);
         vol.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
@@ -401,32 +380,16 @@ public:
         vol.setValue (lane.gain, juce::dontSendNotification);
         vol.setDoubleClickReturnValue (true, 1.0);
         vol.setPopupDisplayEnabled (true, true, nullptr);
-        vol.textFromValueFunction = [] (double v) {
-            return v < 0.001 ? u8 ("тишина") : juce::String (juce::Decibels::gainToDecibels (v), 1) + u8 (" дБ");
-        };
+        vol.textFromValueFunction = gainText;
         vol.setTooltip (u8 ("Громкость (двойной щелчок — как было)"));
-        vol.onValueChange = [this] { ln().gain = (float) vol.getValue(); params(); };
+        vol.onValueChange = [this] { ln().gain = (float) vol.getValue(); board.laneChanged (index, this); };
         addAndMakeVisible (vol);
 
-        pan.setSliderStyle (juce::Slider::LinearHorizontal);
-        pan.setColour (juce::Slider::trackColourId, juce::Colours::transparentBlack);
-        pan.setColour (juce::Slider::thumbColourId, muted);
-        pan.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
-        pan.setRange (-1.0, 1.0, 0.01);
-        pan.setValue (lane.pan, juce::dontSendNotification);
-        pan.setDoubleClickReturnValue (true, 0.0);
-        pan.setPopupDisplayEnabled (true, true, nullptr);
-        pan.textFromValueFunction = [] (double v) {
-            return std::abs (v) < 0.01 ? u8 ("центр") : (v < 0 ? u8 ("лево ") : u8 ("право ")) + juce::String ((int) std::abs (v * 100));
-        };
-        pan.setTooltip (u8 ("Панорама: лево — право (двойной щелчок — центр)"));
-        pan.onValueChange = [this] { ln().pan = (float) pan.getValue(); params(); };
-        addAndMakeVisible (pan);
-
         out.setTooltip (u8 ("Выход звуковой карты для этой дорожки"));
-        out.onChange = [this] { ln().out = Route::fromId (out.getSelectedId()); params(); };
+        out.onChange = [this] { ln().out = Route::fromId (out.getSelectedId()); board.laneChanged (index, this); };
         addAndMakeVisible (out);
         refreshRoutes();
+        restyle();
         for (auto& c : lane.clips)
             if (auto* t = board.thumbFor (c.file); t != nullptr && std::find (watched.begin(), watched.end(), t) == watched.end())
             {
@@ -442,82 +405,116 @@ public:
             t->removeChangeListener (this);
     }
 
+    static juce::String gainText (double v)
+    {
+        return v < 0.001 ? u8 ("тишина") : juce::String (juce::Decibels::gainToDecibels (v), 1) + u8 (" дБ");
+    }
+
     Lane& ln() { return board.lanes[(size_t) index]; }
+    juce::Colour colour() { return laneColour (ln().color, index); }
+
+    // цвет дорожки и ручки -- из темы
+    void restyle()
+    {
+        auto c = colour();
+        vol.setColour (juce::Slider::trackColourId, c);
+        vol.setColour (juce::Slider::thumbColourId, c);
+        vol.setColour (juce::Slider::backgroundColourId, panelHi);
+        out.setColour (juce::ComboBox::backgroundColourId, juce::Colours::transparentBlack);
+        out.setColour (juce::ComboBox::outlineColourId, juce::Colours::transparentBlack);
+        out.setColour (juce::ComboBox::textColourId, muted);
+        soloBtn.setColour (juce::TextButton::buttonOnColourId, accent);
+        soloBtn.setColour (juce::TextButton::textColourOnId, ink);
+        name.setColour (juce::Label::textColourId, text);
+        repaint();
+    }
+
+    // громкость, M/S, выход поменяли в другом месте (панель свойств)
+    void syncFromLane()
+    {
+        auto& lane = ln();
+        vol.setValue (lane.gain, juce::dontSendNotification);
+        muteBtn.setToggleState (lane.mute, juce::dontSendNotification);
+        soloBtn.setToggleState (lane.solo, juce::dontSendNotification);
+        if (out.getSelectedId() != lane.out.toId())
+            out.setSelectedId (lane.out.toId(), juce::dontSendNotification);
+        name.setText (lane.label, juce::dontSendNotification);
+        restyle();
+    }
 
     void refreshRoutes()
     {
-        fillRoutes (out, board.engine.outputNames(), board.engine.outputCount(), ln().out, u8 ("выход "));
+        fillRoutes (out, board.engine.outputNames(), board.engine.outputCount(), ln().out);
         auto r = Route::fromId (out.getSelectedId());
         if (r.toId() != ln().out.toId())
         {
             ln().out = r;                        // такого выхода у карты нет -- на 1-2
-            params();
+            if (board.onParams)
+                board.onParams (index);
         }
     }
 
-    juce::Rectangle<int> gripArea() const { return { 4, 6, 14, juce::jmin (getHeight() - 12, 30) }; }
+    juce::Rectangle<int> stripeArea() const { return { 0, 0, 6, getHeight() }; }
+    juce::Rectangle<int> gripArea() const { return { 8, 8, 12, juce::jmin (getHeight() - 14, 24) }; }
 
     void resized() override
     {
         auto compact = getHeight() < 62;
-        auto r = getLocalBounds().removeFromLeft (headerWidth).reduced (8, 6).withTrimmedRight (14).withTrimmedLeft (14);
-        auto top = r.removeFromTop (26);
-        removeBtn.setBounds (top.removeFromRight (26).reduced (1));
+        auto r = getLocalBounds().removeFromLeft (headerWidth).withTrimmedLeft (22).withTrimmedRight (16).reduced (0, 8);
+        auto top = r.removeFromTop (24);
+        soloBtn.setBounds (top.removeFromRight (26));
         top.removeFromRight (4);
-        soloBtn.setBounds (top.removeFromRight (28).reduced (1));
-        muteBtn.setBounds (top.removeFromRight (28).reduced (1));
-        fxBtn.setBounds (top.removeFromRight (36).reduced (1));
-        renameBtn.setBounds (top.removeFromRight (26).reduced (1));
-        name.setBounds (top);
-        for (auto* c : std::initializer_list<juce::Component*> { &vol, &pan, &out })
+        muteBtn.setBounds (top.removeFromRight (26));
+        top.removeFromRight (4);
+        name.setBounds (top.withTrimmedLeft (-4));
+        for (auto* c : std::initializer_list<juce::Component*> { &vol, &out })
             c->setVisible (! compact);
         if (compact)
             return;
         r.removeFromTop (6);
-        auto bottom = r.removeFromTop (28);
-        out.setBounds (bottom.removeFromRight (112));
-        bottom.removeFromRight (12);
-        pan.setBounds (bottom.removeFromRight (62));
-        bottom.removeFromRight (6);
-        vol.setBounds (bottom.reduced (2, 0));
+        auto bottom = r.removeFromTop (24);
+        out.setBounds (bottom.removeFromRight (62));
+        bottom.removeFromRight (4);
+        vol.setBounds (bottom);
     }
 
     void paint (juce::Graphics& g) override
     {
         auto& lane = ln();
         auto header = getLocalBounds().removeFromLeft (headerWidth);
-        g.setColour (index == board.selLane ? panelHi : panel);
+        auto selected = index == board.selLane;
+        g.setColour (selected ? panelHi : panel);
         g.fillRect (header);
-        if (index == board.selLane)
-        {
-            g.setColour (accent);
-            g.fillRect (0, 0, 3, getHeight());
-        }
+        // полоска цвета дорожки: щелчок -- выбрать цвет
+        auto c = colour();
+        g.setColour (lane.mute ? c.withAlpha (0.35f) : c);
+        g.fillRoundedRectangle (stripeArea().toFloat().reduced (0, 8).withTrimmedLeft (-3), 3.0f);
         // ⠿ -- взять и перетащить дорожку
-        g.setColour (muted.withAlpha (0.6f));
+        g.setColour (muted.withAlpha (0.55f));
         auto grip = gripArea().toFloat();
         for (int row = 0; row < 3; ++row)
             for (int col = 0; col < 2; ++col)
-                g.fillEllipse (grip.getX() + 3 + col * 5, grip.getY() + 6 + row * 6, 2.5f, 2.5f);
-        if (pan.isVisible())
+                g.fillEllipse (grip.getX() + 2 + col * 5, grip.getY() + 4 + row * 6, 2.5f, 2.5f);
+        if (lane.fx.active() && getHeight() >= 62)
         {
-            g.setFont (juce::FontOptions (10.5f));
-            g.drawText (u8 ("Л"), pan.getX() - 8, pan.getY(), 10, pan.getHeight(), juce::Justification::centred);
-            g.drawText (u8 ("П"), pan.getRight() - 2, pan.getY(), 10, pan.getHeight(), juce::Justification::centred);
-            g.drawVerticalLine (pan.getBounds().getCentreX(), (float) pan.getY() + 8, (float) pan.getBottom() - 8);
+            g.setColour (accent);
+            g.setFont (juce::FontOptions (10.0f, juce::Font::bold));
+            g.drawText ("FX", 6, getHeight() - 20, 16, 12, juce::Justification::centred);
         }
         // индикатор уровня: две полоски у края
         auto meter = header.removeFromRight (12).reduced (2, 8).toFloat();
-        for (int c = 0; c < 2; ++c)
+        for (int ch = 0; ch < 2; ++ch)
         {
-            auto bar = meter.removeFromLeft (4.0f);
-            meter.removeFromLeft (1.0f);
+            auto bar = meter.removeFromLeft (3.5f);
+            meter.removeFromLeft (1.5f);
             g.setColour (line);
-            g.fillRect (bar);
-            auto lv = juce::jmin (1.0f, c == 0 ? shownL : shownR);
+            g.fillRoundedRectangle (bar, 1.5f);
+            auto lv = juce::jmin (1.0f, ch == 0 ? shownL : shownR);
             g.setColour (lv > 0.98f ? bad : good);
-            g.fillRect (bar.removeFromBottom (bar.getHeight() * lv));
+            g.fillRoundedRectangle (bar.removeFromBottom (bar.getHeight() * lv), 1.5f);
         }
+        g.setColour (line);
+        g.drawVerticalLine (headerWidth - 1, 0, (float) getHeight());
 
         auto waves = getLocalBounds().withTrimmedLeft (headerWidth);
         g.setColour (bg);
@@ -561,18 +558,19 @@ public:
         auto x0 = board.xOf (spec.start(), w), x1 = board.xOf (spec.end(), w);
         if (x1 < 0 || x0 > w)
             return;
-        auto box = juce::Rectangle<float> (waves.getX() + x0, (float) waves.getY() + 3, x1 - x0, (float) waves.getHeight() - 7);
+        auto box = juce::Rectangle<float> (waves.getX() + x0, (float) waves.getY() + 4, x1 - x0, (float) waves.getHeight() - 9);
         auto visible = box.getIntersection (waves.toFloat());
-        g.setColour (panelHi.withAlpha (0.85f * alpha));
-        g.fillRoundedRectangle (box, 4.0f);
+        auto c = colour();
+        g.setColour ((selected ? accent.withAlpha (0.14f) : c.withAlpha (0.07f)).withMultipliedAlpha (alpha));
+        g.fillRoundedRectangle (box, 7.0f);
         if (auto* thumb = board.thumbFor (spec.file); thumb != nullptr && thumb->getTotalLength() > 0 && visible.getWidth() > 1)
         {
             auto tA = board.tOf (visible.getX() - waves.getX(), w), tB = board.tOf (visible.getRight() - waves.getX(), w);
-            g.setColour ((audible ? wave : wave.withAlpha (0.3f)).withMultipliedAlpha (alpha));
-            thumb->drawChannels (g, visible.reduced (0, 3).toNearestInt(), tA - spec.offset, tB - spec.offset, 1.0f);
+            g.setColour ((audible ? c.withAlpha (0.9f) : muted.withAlpha (0.3f)).withMultipliedAlpha (alpha));
+            thumb->drawChannels (g, visible.reduced (0, 4).toNearestInt(), tA - spec.offset, tB - spec.offset, 1.0f);
         }
-        g.setColour ((selected ? accent : line.brighter (0.4f)).withAlpha (alpha));
-        g.drawRoundedRectangle (box, 4.0f, selected ? 2.0f : 1.0f);
+        g.setColour ((selected ? accent : line.brighter (0.25f)).withAlpha (alpha));
+        g.drawRoundedRectangle (box, 7.0f, selected ? 2.0f : 1.0f);
     }
 
     void updateMeters()
@@ -603,6 +601,8 @@ public:
             setMouseCursor (juce::MouseCursor::UpDownResizeCursor);
         else if (gripArea().contains (ev.getPosition()))
             setMouseCursor (juce::MouseCursor::DraggingHandCursor);
+        else if (stripeArea().contains (ev.getPosition()))
+            setMouseCursor (juce::MouseCursor::PointingHandCursor);
         else if (ev.x >= headerWidth && edgeHit (ev.x) != 0)
             setMouseCursor (juce::MouseCursor::LeftRightResizeCursor);
         else
@@ -622,14 +622,17 @@ public:
         return 0;
     }
 
+    void select()
+    {
+        board.selectLane (index);
+    }
+
     void mouseDown (const juce::MouseEvent& e) override
     {
         auto ev = e.getEventRelativeTo (this);
         if (ev.eventComponent == &name)              // имя: выбрать дорожку, меню
         {
-            board.selLane = index;
-            board.updateTools();
-            board.rebuildLanesLook();
+            select();
             if (e.mods.isPopupMenu())
                 board.laneMenu (index, -1, 0);
             return;
@@ -640,11 +643,14 @@ public:
             board.resizeDown (index, ev);
         else if (gripArea().contains (ev.getPosition()))
             board.gripDown (index, ev);
+        else if (stripeArea().contains (ev.getPosition()))
+        {
+            select();
+            board.colourMenu (index);
+        }
         else if (ev.x < headerWidth)
         {
-            board.selLane = index;
-            board.updateTools();
-            board.rebuildLanesLook();
+            select();
             if (e.mods.isPopupMenu())
                 board.laneMenu (index, -1, 0);
         }
@@ -667,6 +673,10 @@ public:
             case Drag::resize: board.resizeDrag (e); break;
             case Drag::reorder: board.gripDrag (e); break;
             case Drag::none: break;
+            case Drag::move:
+            case Drag::trimStart:
+            case Drag::trimEnd:
+            case Drag::region:
             default: board.laneDrag (index, e); break;
         }
     }
@@ -680,13 +690,18 @@ public:
             case Drag::resize: board.resizeUp(); break;
             case Drag::reorder: board.gripUp (e); break;
             case Drag::none: break;
+            case Drag::move:
+            case Drag::trimStart:
+            case Drag::trimEnd:
+            case Drag::region:
             default: board.laneUp (index, e); break;
         }
     }
 
     void mouseDoubleClick (const juce::MouseEvent& e) override
     {
-        if (e.eventComponent == this && e.x < headerWidth && ! gripArea().contains (e.getPosition()))
+        if (e.eventComponent == this && e.x < headerWidth && ! gripArea().contains (e.getPosition())
+            && ! stripeArea().contains (e.getPosition()))
             board.renameLane (index);
     }
 
@@ -704,18 +719,314 @@ private:
     Board& board;
     std::vector<juce::AudioThumbnail*> watched;
     juce::Label name;
-    juce::TextButton muteBtn, soloBtn, removeBtn, renameBtn, fxBtn;
-    juce::Slider vol, pan;
+    juce::TextButton muteBtn, soloBtn;
+    juce::Slider vol;
     juce::ComboBox out;
     float shownL = 0, shownR = 0;
 
-    void params()
+    void changeListenerCallback (juce::ChangeBroadcaster*) override { repaint(); }
+};
+
+// ---------------------------------------------------------------- свойства дорожки
+
+// Справа: громкость, панорама, выход, эффекты, эквалайзер, цвет, высота
+// выбранной дорожки -- крупно и без меню
+class Board::Inspector : public juce::Component
+{
+public:
+    explicit Inspector (Board& b) : board (b)
     {
-        if (board.onParams)
-            board.onParams (index);
+        title.setFont (juce::FontOptions (15.5f, juce::Font::bold));
+        title.setMinimumHorizontalScale (0.8f);
+        addAndMakeVisible (title);
+        sub.setFont (juce::FontOptions (12.0f));
+        sub.setJustificationType (juce::Justification::centredRight);
+        addAndMakeVisible (sub);
+        struct C { juce::Label* l; const char* t; };
+        for (auto c : { C { &volL, "Громкость" }, C { &panL, "Панорама" }, C { &outL, "Выход" }, C { &fxL, "Эффекты" },
+                        C { &revL, "Эхо зала" }, C { &heightL, "Высота дорожки" }, C { &colourL, "Цвет" } })
+        {
+            c.l->setText (u8 (c.t), juce::dontSendNotification);
+            c.l->setFont (juce::FontOptions (12.5f));
+            addAndMakeVisible (c.l);
+        }
+        for (auto* v : { &volV, &panV })
+        {
+            v->setFont (juce::FontOptions (12.5f, juce::Font::bold));
+            v->setJustificationType (juce::Justification::centredRight);
+            addAndMakeVisible (v);
+        }
+        auto line = [this] (juce::Slider& s, double lo, double hi, double step, double dbl) {
+            s.setSliderStyle (juce::Slider::LinearHorizontal);
+            s.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+            s.setRange (lo, hi, step);
+            s.setDoubleClickReturnValue (true, dbl);
+            addAndMakeVisible (s);
+        };
+        line (vol, 0.0, 1.5, 0.01, 1.0);
+        line (pan, -1.0, 1.0, 0.01, 0.0);
+        line (rev, 0.0, 1.0, 0.01, 0.0);
+        line (height, 44, 220, 1, 76);
+        vol.onValueChange = [this] { if (auto* l = ln()) { l->gain = (float) vol.getValue(); changed(); } };
+        pan.onValueChange = [this] { if (auto* l = ln()) { l->pan = (float) pan.getValue(); changed(); } };
+        rev.onValueChange = [this] { if (auto* l = ln()) { l->fx.reverb = (float) rev.getValue(); changed(); } };
+        height.onValueChange = [this] {
+            if (auto* l = ln())
+            {
+                l->height = (int) height.getValue();
+                board.layoutLanes();
+                if (board.onSaveOnly)
+                    board.onSaveOnly();
+            }
+        };
+        out.onChange = [this] { if (auto* l = ln()) { l->out = Route::fromId (out.getSelectedId()); changed(); } };
+        addAndMakeVisible (out);
+        auto names = FxSpec::presetNames();
+        for (int k = 0; k < names.size(); ++k)
+        {
+            auto* chip = chips.add (new juce::TextButton (k == 0 ? u8 ("Нет") : names[k]));
+            chip->setClickingTogglesState (false);
+            chip->onClick = [this, k] { if (auto* l = ln()) { l->fx.preset = k; changed(); } };
+            addAndMakeVisible (chip);
+        }
+        struct K { juce::Slider* s; juce::Label* l; const char* t; };
+        for (auto k : { K { &low, &lowL, "Низ" }, K { &mid, &midL, "Середина" }, K { &high, &highL, "Верх" } })
+        {
+            k.s->setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
+            k.s->setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+            k.s->setRange (-12.0, 12.0, 0.5);
+            k.s->setDoubleClickReturnValue (true, 0.0);
+            k.s->setPopupDisplayEnabled (true, true, nullptr);
+            k.s->setTextValueSuffix (u8 (" дБ"));
+            k.s->onValueChange = [this] {
+                if (auto* l = ln())
+                {
+                    l->fx.low = (float) low.getValue();
+                    l->fx.mid = (float) mid.getValue();
+                    l->fx.high = (float) high.getValue();
+                    changed();
+                }
+            };
+            addAndMakeVisible (k.s);
+            k.l->setText (u8 (k.t), juce::dontSendNotification);
+            k.l->setFont (juce::FontOptions (11.5f));
+            k.l->setJustificationType (juce::Justification::centred);
+            addAndMakeVisible (k.l);
+        }
+        comp.setButtonText (u8 ("Компрессор — ровнее громкость"));
+        comp.onClick = [this] { if (auto* l = ln()) { l->fx.comp = comp.getToggleState(); changed(); } };
+        addAndMakeVisible (comp);
+        renameBtn.setButtonText (u8 ("Переименовать"));
+        renameBtn.onClick = [this] { board.renameLane (index); };
+        removeBtn.setButtonText (u8 ("Убрать"));
+        removeBtn.setTooltip (u8 ("Убрать дорожку (вернуть — Ctrl+Z)"));
+        removeBtn.onClick = [this] {
+            auto i2 = index;
+            juce::Component::SafePointer<Board> safe (&board);
+            juce::MessageManager::callAsync ([safe, i2] {
+                if (safe != nullptr && juce::isPositiveAndBelow (i2, (int) safe->lanes.size()))
+                    safe->edit ([i2] (std::vector<Lane>& l) { l.erase (l.begin() + i2); }, u8 ("Дорожка убрана. Вернуть — Ctrl+Z"));
+            });
+        };
+        addAndMakeVisible (renameBtn);
+        addAndMakeVisible (removeBtn);
+        restyle();
+        show (-1);
     }
 
-    void changeListenerCallback (juce::ChangeBroadcaster*) override { repaint(); }
+    int index = -1;
+
+    Lane* ln() { return juce::isPositiveAndBelow (index, (int) board.lanes.size()) ? &board.lanes[(size_t) index] : nullptr; }
+
+    void restyle()
+    {
+        for (auto* l : { &volL, &panL, &outL, &fxL, &revL, &heightL, &colourL, &sub, &lowL, &midL, &highL })
+            l->setColour (juce::Label::textColourId, muted);
+        for (auto* l : { &title, &volV, &panV })
+            l->setColour (juce::Label::textColourId, text);
+        pan.setColour (juce::Slider::trackColourId, juce::Colours::transparentBlack);
+        pan.setColour (juce::Slider::thumbColourId, text);
+        height.setColour (juce::Slider::trackColourId, juce::Colours::transparentBlack);
+        height.setColour (juce::Slider::thumbColourId, muted);
+        for (auto* s : { &low, &mid, &high })
+        {
+            s->setColour (juce::Slider::rotarySliderFillColourId, accent);
+            s->setColour (juce::Slider::rotarySliderOutlineColourId, line);
+            s->setColour (juce::Slider::thumbColourId, text);
+        }
+        refresh();
+    }
+
+    void show (int i)
+    {
+        index = i;
+        auto* l = ln();
+        for (auto* c : getChildren())
+            c->setVisible (l != nullptr);
+        refresh();
+        resized();
+        repaint();
+    }
+
+    // значения -- из дорожки (поменяли в шапке дорожки или отменили)
+    void refresh()
+    {
+        auto* l = ln();
+        if (l == nullptr)
+            return;
+        title.setText (l->label, juce::dontSendNotification);
+        sub.setText (u8 ("дорожка ") + juce::String (index + 1), juce::dontSendNotification);
+        vol.setValue (l->gain, juce::dontSendNotification);
+        pan.setValue (l->pan, juce::dontSendNotification);
+        rev.setValue (l->fx.reverb, juce::dontSendNotification);
+        height.setValue (l->height, juce::dontSendNotification);
+        low.setValue (l->fx.low, juce::dontSendNotification);
+        mid.setValue (l->fx.mid, juce::dontSendNotification);
+        high.setValue (l->fx.high, juce::dontSendNotification);
+        comp.setToggleState (l->fx.comp, juce::dontSendNotification);
+        fillRoutes (out, board.engine.outputNames(), board.engine.outputCount(), l->out);
+        auto c = laneColour (l->color, index);
+        vol.setColour (juce::Slider::trackColourId, c);
+        vol.setColour (juce::Slider::thumbColourId, c);
+        rev.setColour (juce::Slider::trackColourId, c);
+        rev.setColour (juce::Slider::thumbColourId, c);
+        for (int k = 0; k < chips.size(); ++k)
+        {
+            auto on = l->fx.preset == k;
+            chips[k]->setColour (juce::TextButton::buttonColourId, on ? accent : panelHi);
+            chips[k]->setColour (juce::TextButton::textColourOffId, on ? ink : text);
+        }
+        volV.setText (LaneRow::gainText (l->gain), juce::dontSendNotification);
+        panV.setText (std::abs (l->pan) < 0.01f ? u8 ("центр")
+                                                : (l->pan < 0 ? u8 ("лево ") : u8 ("право ")) + juce::String ((int) std::abs (l->pan * 100)),
+                      juce::dontSendNotification);
+        repaint();
+    }
+
+    void resized() override
+    {
+        auto r = getLocalBounds().reduced (14).withTrimmedLeft (1);
+        auto head = r.removeFromTop (26);
+        sub.setBounds (head.removeFromRight (80));
+        title.setBounds (head.withTrimmedLeft (18));
+        r.removeFromTop (10);
+        auto pair = [&r] (juce::Label& l, juce::Label* v) {
+            auto row = r.removeFromTop (18);
+            if (v != nullptr)
+                v->setBounds (row.removeFromRight (110));
+            l.setBounds (row.withTrimmedLeft (-4));
+        };
+        pair (volL, &volV);
+        vol.setBounds (r.removeFromTop (22));
+        r.removeFromTop (8);
+        pair (panL, &panV);
+        pan.setBounds (r.removeFromTop (22));
+        r.removeFromTop (8);
+        pair (outL, nullptr);
+        out.setBounds (r.removeFromTop (30));
+        r.removeFromTop (12);
+        pair (fxL, nullptr);
+        r.removeFromTop (4);
+        // фишки эффектов -- в строку с переносом
+        int x = r.getX(), y = r.getY();
+        for (auto* chip : chips)
+        {
+            auto w = juce::GlyphArrangement::getStringWidthInt (juce::FontOptions (13.0f), chip->getButtonText()) + 22;
+            if (x + w > r.getRight())
+            {
+                x = r.getX();
+                y += 32;
+            }
+            chip->setBounds (x, y, w, 28);
+            x += w + 6;
+        }
+        r.setTop (y + 38);
+        auto knobs = r.removeFromTop (76);
+        auto kw = knobs.getWidth() / 3;
+        for (auto [s, l] : { std::pair<juce::Slider*, juce::Label*> { &low, &lowL }, { &mid, &midL }, { &high, &highL } })
+        {
+            auto cell = knobs.removeFromLeft (kw);
+            l->setBounds (cell.removeFromBottom (16));
+            s->setBounds (cell.reduced (4, 0));
+        }
+        r.removeFromTop (8);
+        pair (revL, nullptr);
+        rev.setBounds (r.removeFromTop (22));
+        r.removeFromTop (6);
+        comp.setBounds (r.removeFromTop (26));
+        r.removeFromTop (10);
+        pair (colourL, nullptr);
+        swatches = r.removeFromTop (26);
+        r.removeFromTop (10);
+        pair (heightL, nullptr);
+        height.setBounds (r.removeFromTop (22));
+        r.removeFromTop (12);
+        auto buttons = r.removeFromTop (32);
+        removeBtn.setBounds (buttons.removeFromRight (84));
+        buttons.removeFromRight (6);
+        renameBtn.setBounds (buttons);
+    }
+
+    void paint (juce::Graphics& g) override
+    {
+        g.fillAll (panel);
+        g.setColour (line);
+        g.drawVerticalLine (0, 0, (float) getHeight());
+        auto* l = ln();
+        if (l == nullptr)
+        {
+            g.setColour (muted);
+            g.setFont (juce::FontOptions (13.5f));
+            g.drawFittedText (u8 ("Щёлкните по дорожке слева —\nздесь появятся её громкость,\nвыход, эффекты и цвет"),
+                              getLocalBounds().reduced (18), juce::Justification::centred, 4);
+            return;
+        }
+        g.setColour (laneColour (l->color, index));
+        g.fillRoundedRectangle (juce::Rectangle<float> (15, (float) title.getY() + 7, 12, 12), 3.5f);
+        // образцы цвета
+        for (int k = 0; k < 6; ++k)
+        {
+            auto box = swatch (k).toFloat();
+            g.setColour (palette[k]);
+            g.fillEllipse (box.reduced (3));
+            if (l->color == k || (l->color < 0 && k == index % 6))
+            {
+                g.setColour (text);
+                g.drawEllipse (box.reduced (0.5f), 1.6f);
+            }
+        }
+    }
+
+    juce::Rectangle<int> swatch (int k) const
+    {
+        return { swatches.getX() + k * 32, swatches.getY(), 26, 26 };
+    }
+
+    void mouseDown (const juce::MouseEvent& e) override
+    {
+        for (int k = 0; k < 6; ++k)
+            if (swatch (k).contains (e.getPosition()) && ln() != nullptr)
+            {
+                ln()->color = k;
+                changed();
+            }
+    }
+
+private:
+    Board& board;
+    juce::Label title, sub, volL, volV, panL, panV, outL, fxL, revL, heightL, colourL, lowL, midL, highL;
+    juce::Slider vol, pan, rev, height, low, mid, high;
+    juce::ComboBox out;
+    juce::OwnedArray<juce::TextButton> chips;
+    juce::ToggleButton comp;
+    juce::TextButton renameBtn, removeBtn;
+    juce::Rectangle<int> swatches;
+
+    void changed()
+    {
+        board.laneChanged (index, this);
+        refresh();
+    }
 };
 
 // ---------------------------------------------------------------- доска
@@ -729,36 +1040,47 @@ Board::Board (Engine& e) : engine (e)
     view.setViewedComponent (&holder, false);
     view.setScrollBarsShown (true, false);
     addAndMakeVisible (view);
-    addBtn.setButtonText (u8 ("+ Добавить дорожку"));
+    addBtn.setButtonText (u8 ("+ Дорожка — файл или из другой песни"));
     addBtn.setTooltip (u8 ("Файл с компьютера или дорожки из другой скачанной песни"));
     addBtn.onClick = [this] { if (onAddLane) onAddLane(); };
     holder.addAndMakeVisible (addBtn);
 
-    struct Tool { juce::TextButton* b; const char* text; const char* tip; std::function<void()> fn; };
-    for (auto& t : { Tool { &splitBtn, "✂ Разрезать", "Разрезать кусок по курсору (S). Дорожка не выбрана — режутся все", [this] { split(); } },
-                     Tool { &copyBtn, "Копировать", "Выбранные куски или выделенное на линейке (Ctrl+C)", [this] { copy(); } },
-                     Tool { &cutBtn, "Вырезать", "Скопировать и убрать (Ctrl+X)", [this] { cutOut(); } },
-                     Tool { &pasteBtn, "Вставить", "По курсору на выбранную дорожку (Ctrl+V)", [this] { paste(); } },
-                     Tool { &delBtn, "Удалить", "Выбранные куски или выделенное (Delete)", [this] { deleteSelected(); } },
-                     Tool { &clearBtn, "Снять выделение", "Снять выбор кусков, выделение и петлю (Esc)", [this] { deselect(); } },
-                     Tool { &undoBtn, "↶", "Отменить (Ctrl+Z)", [this] { undo(); } },
-                     Tool { &redoBtn, "↷", "Вернуть отменённое (Ctrl+Y)", [this] { redo(); } } })
+    struct Tool { ui::ToolButton* b; const char* text; const char* key; const char* tip; std::function<void()> fn; };
+    for (auto& t : { Tool { &splitBtn, "Разрезать", "S", "Разрезать кусок по курсору. Дорожка не выбрана — режутся все", [this] { split(); } },
+                     Tool { &copyBtn, "Копировать", "Ctrl C", "Выбранные куски или выделенное на линейке", [this] { copy(); } },
+                     Tool { &cutBtn, "Вырезать", "Ctrl X", "Скопировать и убрать", [this] { cutOut(); } },
+                     Tool { &pasteBtn, "Вставить", "Ctrl V", "По курсору на выбранную дорожку", [this] { paste(); } },
+                     Tool { &delBtn, "Удалить", "Del", "Выбранные куски или выделенное", [this] { deleteSelected(); } },
+                     Tool { &clearBtn, "Снять выделение", "Esc", "Снять выбор кусков, выделение и петлю", [this] { deselect(); } },
+                     Tool { &undoBtn, "Отменить", "Ctrl Z", "Отменить последнюю правку", [this] { undo(); } },
+                     Tool { &redoBtn, "Вернуть", "Ctrl Y", "Вернуть отменённое", [this] { redo(); } } })
     {
         t.b->setButtonText (u8 (t.text));
-        t.b->setTooltip (u8 (t.tip));
+        t.b->key = t.key;
+        t.b->setTooltip (u8 (t.tip) + " (" + t.key + ")");
         t.b->onClick = t.fn;
         addAndMakeVisible (t.b);
     }
     zoomIn.setButtonText ("+");
     zoomOut.setButtonText (u8 ("−"));
-    zoomFit.setButtonText (u8 ("вся песня"));
+    zoomFit.setButtonText (u8 ("Вся песня"));
     zoomIn.setTooltip (u8 ("Крупнее (Ctrl + колесо)"));
     zoomOut.setTooltip (u8 ("Мельче"));
     zoomIn.onClick = [this] { zoom (0.5); };
     zoomOut.onClick = [this] { zoom (2.0); };
     zoomFit.onClick = [this] { zoomAll(); };
-    for (auto* b : { &zoomIn, &zoomOut, &zoomFit })
+    propsBtn.setButtonText (u8 ("Свойства"));
+    propsBtn.setTooltip (u8 ("Панель свойств дорожки справа: показать или спрятать"));
+    propsBtn.setClickingTogglesState (true);
+    propsBtn.setToggleState (true, juce::dontSendNotification);
+    propsBtn.onClick = [this] { setInspectorShown (propsBtn.getToggleState()); };
+    for (auto* b : { &zoomIn, &zoomOut, &zoomFit, &propsBtn })
         addAndMakeVisible (b);
+    inspector = std::make_unique<Inspector> (*this);
+    inspectorView.setViewedComponent (inspector.get(), false);
+    inspectorView.setScrollBarsShown (true, false);
+    inspectorView.setScrollBarThickness (8);
+    addAndMakeVisible (inspectorView);
     hScroll.addListener (this);
     hScroll.setAutoHide (false);
     addAndMakeVisible (hScroll);
@@ -769,6 +1091,8 @@ Board::Board (Engine& e) : engine (e)
 Board::~Board()
 {
     rows.clear();
+    inspectorView.setViewedComponent (nullptr, false);
+    inspector = nullptr;
     hScroll.removeListener (this);
 }
 
@@ -805,6 +1129,8 @@ void Board::rebuildLanesLook()
 {
     for (auto& r : rows)
         r->repaint();
+    if (inspector != nullptr && inspector->index != selLane)
+        inspector->show (selLane);
 }
 
 void Board::setSong (const LocalSong* s)
@@ -843,12 +1169,85 @@ void Board::rebuildLanes()
     resized();
     viewChanged();
     updateTools();
+    inspector->show (selLane);
 }
 
 void Board::refreshRoutes()
 {
     for (auto& r : rows)
         r->refreshRoutes();
+    inspector->refresh();
+}
+
+void Board::selectLane (int lane)
+{
+    selLane = lane;
+    updateTools();
+    rebuildLanesLook();
+    if (inspector->index != lane)
+        inspector->show (lane);
+}
+
+void Board::laneChanged (int lane, juce::Component* from)
+{
+    if (! juce::isPositiveAndBelow (lane, (int) lanes.size()))
+        return;
+    if (onParams)
+        onParams (lane);
+    if (lane < (int) rows.size() && from != rows[(size_t) lane].get())
+        rows[(size_t) lane]->syncFromLane();
+    if (from != inspector.get() && inspector->index == lane)
+        inspector->refresh();
+    if (from == inspector.get())
+        rebuildLanesLook();
+}
+
+void Board::colourMenu (int lane)
+{
+    juce::PopupMenu m;
+    m.addSectionHeader (u8 ("Цвет дорожки"));
+    for (int k = 0; k < 6; ++k)
+    {
+        juce::Image img (juce::Image::ARGB, 16, 16, true);
+        juce::Graphics g (img);
+        g.setColour (palette[k]);
+        g.fillEllipse (1, 1, 14, 14);
+        juce::PopupMenu::Item it (u8 ("Цвет ") + juce::String (k + 1));
+        auto d = std::make_unique<juce::DrawableImage> (img);
+        it.setImage (std::move (d));
+        it.setTicked (lanes[(size_t) lane].color == k);
+        it.setAction ([this, lane, k] {
+            if (juce::isPositiveAndBelow (lane, (int) lanes.size()))
+            {
+                lanes[(size_t) lane].color = k;
+                laneChanged (lane, nullptr);
+            }
+        });
+        m.addItem (std::move (it));
+    }
+    m.addItem (u8 ("По порядку (как было)"), [this, lane] {
+        if (juce::isPositiveAndBelow (lane, (int) lanes.size()))
+        {
+            lanes[(size_t) lane].color = -1;
+            laneChanged (lane, nullptr);
+        }
+    });
+    m.showMenuAsync (juce::PopupMenu::Options().withMousePosition());
+}
+
+void Board::restyle()
+{
+    for (auto& r : rows)
+        r->restyle();
+    inspector->restyle();
+    repaint();
+}
+
+void Board::setInspectorShown (bool on)
+{
+    inspectorShown = on;
+    propsBtn.setToggleState (on, juce::dontSendNotification);
+    resized();
 }
 
 void Board::layoutLanes()
@@ -882,6 +1281,9 @@ int Board::laneAtY (int boardY) const
 
 void Board::paint (juce::Graphics& g)
 {
+    g.fillAll (bg);
+    g.setColour (line);
+    g.drawHorizontalLine (getHeight() - 44, 0, (float) getWidth());
     g.setColour (panel);
     g.fillRect (0, 0, headerWidth, rulerHeight);
     g.setColour (muted);
@@ -915,24 +1317,45 @@ void Board::paintOverChildren (juce::Graphics& g)
 void Board::resized()
 {
     auto r = getLocalBounds();
-    auto bottom = r.removeFromBottom (34);
-    zoomFit.setBounds (bottom.removeFromRight (86).reduced (2, 3));
-    zoomIn.setBounds (bottom.removeFromRight (32).reduced (2, 3));
-    zoomOut.setBounds (bottom.removeFromRight (32).reduced (2, 3));
-    bottom.removeFromRight (6);
-    // узкое окно -- короткие подписи (полные -- во всплывающих подсказках)
-    auto narrow = bottom.getWidth() < 790;
-    struct T { juce::TextButton* b; const char* full; const char* brief; int w, wb; };
-    T tools[] = { { &splitBtn, "✂ Разрезать", "✂", 104, 36 }, { &copyBtn, "Копировать", "Копия", 96, 62 },
-                  { &cutBtn, "Вырезать", "Вырез", 86, 60 }, { &pasteBtn, "Вставить", "Вставка", 82, 72 },
-                  { &delBtn, "Удалить", "Удалить", 78, 70 }, { &clearBtn, "Снять выделение", "Снять", 132, 58 },
-                  { &undoBtn, "↶", "↶", 36, 34 }, { &redoBtn, "↷", "↷", 36, 34 } };
-    for (auto& t : tools)
+    auto bottom = r.removeFromBottom (44);
+    // панель свойств -- справа, если окно не узкое
+    auto showInspector = inspectorShown && r.getWidth() > headerWidth + inspectorWidth + 460;
+    inspectorView.setVisible (showInspector);
+    if (showInspector)
     {
-        t.b->setButtonText (u8 (narrow ? t.brief : t.full));
-        t.b->setBounds (bottom.removeFromLeft (narrow ? t.wb : t.w).reduced (2, 3));
+        inspectorView.setBounds (r.removeFromRight (inspectorWidth));
+        // панель длинная -- на невысоком экране прокручивается
+        inspector->setSize (inspectorWidth - (inspectorView.getHeight() < 660 ? 8 : 0), juce::jmax (inspectorView.getHeight(), 660));
     }
-    hScroll.setBounds (bottom.reduced (6, 10));
+    bottom.reduce (8, 6);
+    propsBtn.setBounds (bottom.removeFromRight (92));
+    bottom.removeFromRight (8);
+    zoomFit.setBounds (bottom.removeFromRight (90));
+    bottom.removeFromRight (4);
+    zoomIn.setBounds (bottom.removeFromRight (32));
+    bottom.removeFromRight (4);
+    zoomOut.setBounds (bottom.removeFromRight (32));
+    bottom.removeFromRight (8);
+    // узко -- без клавиш, ещё уже -- отмена/возврат значками (подсказки остаются)
+    ui::ToolButton* tools[] = { &splitBtn, &copyBtn, &cutBtn, &pasteBtn, &delBtn, &clearBtn, &undoBtn, &redoBtn };
+    auto need = [&tools] (bool keys) {
+        int w = 0;
+        for (auto* t : tools)
+            w += t->idealWidth (keys);
+        return w;
+    };
+    auto keys = need (true) + 160 < bottom.getWidth();
+    auto brief = ! keys && need (false) + 60 > bottom.getWidth();
+    undoBtn.setButtonText (brief ? u8 ("↶") : u8 ("Отменить"));
+    redoBtn.setButtonText (brief ? u8 ("↷") : u8 ("Вернуть"));
+    clearBtn.setButtonText (brief ? u8 ("Снять") : u8 ("Снять выделение"));
+    copyBtn.setButtonText (brief ? u8 ("Копия") : u8 ("Копировать"));
+    for (auto* t : tools)
+    {
+        t->showKey = keys;
+        t->setBounds (bottom.removeFromLeft (t->idealWidth (keys)));
+    }
+    hScroll.setBounds (bottom.reduced (8, 10));
     auto top = r.removeFromTop (rulerHeight);
     view.setBounds (r);
     auto waveW = view.getWidth() - view.getScrollBarThickness() - headerWidth;
@@ -1641,6 +2064,9 @@ void Board::showFx (int i)
 {
     if (! juce::isPositiveAndBelow (i, (int) rows.size()))
         return;
+    selectLane (i);
+    if (inspectorView.isVisible())
+        return;                                  // всё есть справа, в панели свойств
     auto area = rows[(size_t) i]->getScreenBounds().removeFromLeft (headerWidth);
     juce::CallOutBox::launchAsynchronously (std::make_unique<FxPanel> (*this, i), area, nullptr);
 }
@@ -1672,6 +2098,7 @@ void Board::laneMenu (int lane, int clip, double t)
     {
         m.addItem (u8 ("Переименовать"), [this, lane] { renameLane (lane); });
         m.addItem (u8 ("Эффекты…"), [this, lane] { showFx (lane); });
+        m.addItem (u8 ("Цвет…"), [this, lane] { colourMenu (lane); });
         juce::PopupMenu heights;
         for (auto [label, h] : { std::pair<const char*, int> { "Низкая", 50 }, { "Средняя", 76 }, { "Высокая", 130 }, { "Очень высокая", 200 } })
         {
@@ -1703,9 +2130,7 @@ void Board::laneMenu (int lane, int clip, double t)
             l.gain = 1.0f;
             l.pan = 0.0f;
             l.fx = {};
-            if (onParams)
-                onParams (lane);
-            rebuildLanes();
+            laneChanged (lane, nullptr);
         });
         m.addSeparator();
         m.addItem (u8 ("Убрать дорожку"), [this, lane] {

@@ -48,6 +48,7 @@ public:
     void setPlaylists (std::vector<Playlist> lists);
     void showSetlist (bool yes);
     void refresh();
+    void restyle();
 
     void paint (juce::Graphics&) override;
     void resized() override;

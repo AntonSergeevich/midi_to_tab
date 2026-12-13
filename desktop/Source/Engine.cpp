@@ -57,15 +57,28 @@ static int barLength (const std::vector<double>& beats, const std::vector<double
 
 // ---------------------------------------------------------------- куски и дорожки
 
+// Файл концерта уже в памяти -- читаем оттуда, иначе с диска
+juce::AudioFormatReader* Engine::openReader (const juce::File& f, FileCache::Block& keep)
+{
+    keep = FileCache::shared().get (f);
+    if (keep != nullptr && keep->getSize() > 0)
+        if (auto* r = formats.createReaderFor (std::make_unique<juce::MemoryInputStream> (*keep, false)))
+            return r;
+    keep.reset();
+    return formats.createReaderFor (f);
+}
+
 std::unique_ptr<Engine::Clip> Engine::openClip (const juce::File& file, juce::String& error)
 {
-    auto* reader = formats.createReaderFor (file);
+    FileCache::Block keep;
+    auto* reader = openReader (file, keep);
     if (reader == nullptr)
     {
         error = juce::String::fromUTF8 ("Не открылся файл ") + file.getFileName();
         return {};
     }
     auto c = std::make_unique<Clip>();
+    c->memory = keep;
     c->sourceRate = reader->sampleRate > 0 ? reader->sampleRate : 44100.0;
     c->length = reader->lengthInSamples;
     lengths[file.getFullPathName()] = (double) c->length / c->sourceRate;
@@ -87,7 +100,8 @@ double Engine::fileSeconds (const juce::File& f)
     auto key = f.getFullPathName();
     if (lengths.count (key))
         return lengths[key];
-    std::unique_ptr<juce::AudioFormatReader> r (formats.createReaderFor (f));
+    FileCache::Block keep;
+    std::unique_ptr<juce::AudioFormatReader> r (openReader (f, keep));
     auto s = r != nullptr && r->sampleRate > 0 ? (double) r->lengthInSamples / r->sampleRate : 0.0;
     lengths[key] = s;
     return s;
@@ -517,7 +531,8 @@ void Engine::loadHead (Clip& c, double from, double to)
                            c.length - f.headStart);
     if (len <= 0)
         return;
-    std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (c.spec.file));
+    FileCache::Block keep;
+    std::unique_ptr<juce::AudioFormatReader> reader (openReader (c.spec.file, keep));
     if (reader == nullptr)
         return;
     f.head.setSize (2, (int) len);
