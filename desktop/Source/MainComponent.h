@@ -9,6 +9,7 @@
 #include "Library.h"
 #include "Store.h"
 #include "Ui.h"
+#include "Updater.h"
 
 // Окно: слева -- песни и сет-лист, сверху -- транспорт (играть, петля,
 // такт, аккорд сейчас и следующий) и метроном, ниже -- мультитрек.
@@ -73,6 +74,12 @@ private:
     // низ
     juce::Label status;
     bool libraryShown = true;
+    // обновление программы: проверка при запуске и раз в 6 часов
+    juce::TextButton versionBtn, updateBtn;
+    juce::ThreadPool updatePool { 1 };
+    bool updateBusy = false, updateReady = false;
+    juce::String updateVersion;
+    double nextUpdateCheck = 0;
 
     void timerCallback() override;
     void changeListenerCallback (juce::ChangeBroadcaster*) override;
@@ -117,6 +124,8 @@ private:
     void refreshConcert();
     void preload();
     void updatePills();
+    void checkUpdates (bool manual);
+    void installUpdate (bool restart);
     StageItem describe (const juce::String& id);
     juce::Array<juce::File> filesOf (const juce::String& id);
     double songSeconds (const LocalSong& s);

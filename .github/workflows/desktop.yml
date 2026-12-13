@@ -1,11 +1,18 @@
 # Программа NASLUX Stage для Windows (desktop/): сборка .exe и проверка звука.
 # Готовый файл -- в «Artifacts» запуска: Actions → Desktop → последний запуск.
+# С ветки, которая разворачивается на сайт, новая версия (номер в
+# desktop/CMakeLists.txt) ещё и выкладывается релизом stage-v<версия>:
+# программы у людей находят её через naslux.ru/api/desktop/latest и
+# обновляются сами, а naslux.ru/desktop/download отдаёт её без входа в GitHub.
 name: Desktop
 
 on:
   push:
     paths: ["desktop/**", ".github/workflows/desktop.yml"]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   windows:
@@ -29,3 +36,19 @@ jobs:
           name: NASLUX-Stage-windows
           path: out/
           retention-days: 30
+      - name: Release
+        if: github.ref == 'refs/heads/claude/epic-mccarthy-sl30hz'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n 's/^ *VERSION \([0-9.]*\)).*/\1/p' desktop/CMakeLists.txt | head -1)
+          tag="stage-v$version"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "$tag уже выложен -- чтобы программы обновились, поднимите VERSION"
+            exit 0
+          fi
+          awk -v v="## $version" '$0==v{on=1;next} /^## /{on=0} on' desktop/CHANGES.md > notes.md
+          cp "out/NASLUX Stage.exe" NASLUX-Stage.exe
+          gh release create "$tag" NASLUX-Stage.exe --target "$GITHUB_SHA" \
+            --title "NASLUX Stage $version" --notes-file notes.md

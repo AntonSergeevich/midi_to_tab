@@ -392,9 +392,16 @@ MainComponent::MainComponent()
              &songTitle, &songMeta, &setPos, &concertName, &accountBtn, &hideLibBtn, &rehearsalBtn, &concertBtn, &prepareBtn,
              &prevBtn, &nextBtn, &lockBtn, &audioPill, &memoryPill, &toStartBtn, &playBtn, &stopBtn, &loopBtn, &tempoBtn,
              &timeLabel, &barLabel, &chordNow, &chordNext, &masterVol, &masterLabel, &metroBtn, &metroMore, &status,
-             &library, &board, &concertView })
+             &library, &board, &concertView, &versionBtn })
         addAndMakeVisible (c);
     concertView.setVisible (false);
+    addChildComponent (updateBtn);
+    versionBtn.setButtonText (u8 ("Версия ") + JUCE_APPLICATION_VERSION_STRING + u8 (" · проверить обновления"));
+    versionBtn.setTooltip (u8 ("Программа сама проверяет обновления при запуске. Новая версия ставится при выходе или кнопкой «Обновить»."));
+    versionBtn.onClick = [this] { checkUpdates (true); };
+    updateBtn.onClick = [this] { installUpdate (true); };
+    updater::cleanup (juce::File::getSpecialLocation (juce::File::currentExecutableFile));
+    nextUpdateCheck = juce::Time::getMillisecondCounterHiRes() + 8000;
     restyle();
 
     // песни
@@ -402,6 +409,28 @@ MainComponent::MainComponent()
     library.onDownload = [this] (const juce::String& id) { download (id, false); };
     library.onRemove = [this] (const juce::String& id) { removeLocal (id); };
     library.onAddToSetlist = [this] (const juce::String& id) { addToSetlist (id); };
+    library.onAddManyToSetlist = [this] (const juce::StringArray& ids) {
+        int added = 0, toLoad = 0;
+        for (auto& id : ids)
+            if (! library.setlist.contains (id))
+            {
+                library.setlist.add (id);
+                ++added;
+                if (auto* e = library.find (id); e != nullptr && ! e->local)
+                {
+                    ++toLoad;
+                    download (id, false);            // концерту нужны файлы на компьютере
+                }
+            }
+        store.saveSetlist (library.setlist);
+        library.refresh();
+        updateTitle();
+        preload();
+        refreshConcert();
+        say (added == 0 ? u8 ("Все эти песни уже в сет-листе")
+                        : u8 ("В сет-лист добавлено: ") + juce::String (added) + (toLoad > 0 ? u8 (", скачиваются: ") + juce::String (toLoad) : juce::String())
+                              + u8 (". Порядок и что после песни — «Подготовка концерта»."));
+    };
     library.onAddToSession = [this] (const juce::String& id) {
         if (auto* e = library.find (id); e != nullptr && e->local)
         {
@@ -452,6 +481,10 @@ MainComponent::~MainComponent()
     if (metroBox != nullptr)
         delete metroBox.getComponent();          // панель метронома -- наша, не окна
     saveSession();
+    updatePool.removeAllJobs (true, 3000);
+    // скачанная версия ставится при выходе -- следующий запуск уже новый
+    if (updateReady)
+        installUpdate (false);
     pool.removeAllJobs (true, 4000);
     engine.devices.removeChangeListener (this);
     juce::Desktop::setScreenSaverEnabled (true);
@@ -501,8 +534,9 @@ void MainComponent::resized()
 {
     auto r = getLocalBounds();
     auto top = r.removeFromTop (56).reduced (14, 0);
-    auto bottom = r.removeFromBottom (26);
-    status.setBounds (bottom.reduced (14, 0));
+    auto bottom = r.removeFromBottom (26).reduced (14, 0);
+    versionBtn.setBounds (bottom.removeFromRight (juce::jmin (300, bottom.getWidth() / 3)).reduced (0, 2));
+    status.setBounds (bottom);
     r.removeFromTop (1);
 
     auto centreY = [] (juce::Rectangle<int> a, int h) { return a.withSizeKeepingCentre (a.getWidth(), h); };
@@ -532,6 +566,7 @@ void MainComponent::resized()
         c->setVisible (concertMode);
     if (concertMode)
     {
+        updateBtn.setVisible (false);
         audioPill.setBounds (centreY (top.removeFromRight (juce::jmin (audioPill.idealWidth(), 260)), 36));
         top.removeFromRight (8);
         memoryPill.setVisible (! narrow);
@@ -550,6 +585,12 @@ void MainComponent::resized()
     {
         accountBtn.setBounds (centreY (top.removeFromRight (narrow ? 96 : 116), 34));
         top.removeFromRight (8);
+        updateBtn.setVisible (updateReady);
+        if (updateReady)
+        {
+            updateBtn.setBounds (centreY (top.removeFromRight (narrow ? 110 : 150), 34));
+            top.removeFromRight (8);
+        }
         audioPill.setBounds (centreY (top.removeFromRight (juce::jmin (audioPill.idealWidth(), narrow ? 150 : 250)), 34));
         top.removeFromRight (12);
         // сет-лист: всегда видно, какая следующая (кнопка не пропадает)
@@ -1179,6 +1220,10 @@ void MainComponent::restyle()
     setPos.setColour (juce::TextButton::textColourOffId, text);
     hideLibBtn.setColour (juce::TextButton::buttonColourId, panel);
     accountBtn.setColour (juce::TextButton::buttonColourId, juce::Colours::transparentBlack);
+    updateBtn.setColour (juce::TextButton::buttonColourId, accent);
+    updateBtn.setColour (juce::TextButton::textColourOffId, ink);
+    versionBtn.setColour (juce::TextButton::buttonColourId, juce::Colours::transparentBlack);
+    versionBtn.setColour (juce::TextButton::textColourOffId, muted);
     for (auto* b : { &tempoBtn, &prepareBtn })
         b->setColour (juce::TextButton::buttonColourId, panelHi);
     metroPanel.setColour (juce::ResizableWindow::backgroundColourId, panel);
@@ -1676,6 +1721,11 @@ void MainComponent::showTempo()
 
 void MainComponent::timerCallback()
 {
+    if (nextUpdateCheck > 0 && juce::Time::getMillisecondCounterHiRes() > nextUpdateCheck)
+    {
+        nextUpdateCheck = juce::Time::getMillisecondCounterHiRes() + 6.0 * 3600 * 1000;
+        checkUpdates (false);
+    }
     auto playing = engine.isPlaying();
     if (playBtn.icon != (playing ? Icon::pause : Icon::play))
     {
@@ -1803,4 +1853,102 @@ void MainComponent::refreshOutputs()
     board.refreshRoutes();
     if (engine.outputCount() <= 2)
         metroOut.setTooltip (u8 ("У карты два выхода: метроном можно в левый (1), а музыку дорожек — в правый (2)"));
+}
+
+// ------------------------------------------------------------ обновление
+
+void MainComponent::checkUpdates (bool manual)
+{
+    if (updateReady)
+    {
+        if (manual)
+            say (u8 ("Версия ") + updateVersion + u8 (" уже скачана — нажмите «Обновить» вверху или просто закройте программу"));
+        return;
+    }
+    if (updateBusy)
+        return;
+    updateBusy = true;
+    if (manual)
+        say (u8 ("Проверяем обновления…"));
+    juce::Component::SafePointer<MainComponent> self (this);
+    updatePool.addJob ([self, manual]
+    {
+        auto done = [self] (std::function<void (MainComponent&)> f)
+        {
+            juce::MessageManager::callAsync ([self, f] { if (self != nullptr) { self->updateBusy = false; f (*self); } });
+        };
+        updater::Release r;
+        juce::String error;
+        if (! updater::check ("https://naslux.ru", r, error))
+        {
+            done ([manual, error] (MainComponent& m) { if (manual) m.say (u8 ("Не получилось проверить обновления: ") + error, true); });
+            return;
+        }
+        if (! updater::newer (r.version, JUCE_APPLICATION_VERSION_STRING))
+        {
+            done ([manual] (MainComponent& m) { if (manual) m.say (u8 ("У вас последняя версия — ") + JUCE_APPLICATION_VERSION_STRING); });
+            return;
+        }
+       #if JUCE_WINDOWS
+        auto exe = juce::File::getSpecialLocation (juce::File::currentExecutableFile);
+        auto last = std::make_shared<int> (-1);
+        auto ok = updater::fetch (r, updater::pendingFile (exe), error, [self, manual, last, v = r.version] (float p)
+        {
+            auto pct = (int) (p * 100);
+            if (! manual || pct / 5 == *last / 5)
+                return;
+            *last = pct;
+            juce::MessageManager::callAsync ([self, pct, v] { if (self != nullptr) self->say (u8 ("Скачиваем версию ") + v + " — " + juce::String (pct) + "%"); });
+        });
+       #else
+        auto ok = false;
+        error = u8 ("здесь программа не обновляется сама");
+       #endif
+        done ([ok, error, r] (MainComponent& m)
+        {
+            if (! ok)
+            {
+                m.say (u8 ("Есть версия ") + r.version + u8 (", но ") + error + u8 (". Скачайте с сайта: naslux.ru/desktop/download"), true);
+                return;
+            }
+            m.updateReady = true;
+            m.updateVersion = r.version;
+            m.updateBtn.setButtonText (u8 ("Обновить до ") + r.version);
+            m.updateBtn.setTooltip (u8 ("Новая версия скачана. Нажмите — программа перезапустится уже новой. "
+                                        "Или просто работайте: обновится при выходе.")
+                                    + (r.notes.isNotEmpty() ? "\n\n" + r.notes : juce::String()));
+            m.restyle();
+            m.resized();
+            m.say (u8 ("Скачана версия ") + r.version + u8 (" — поставится при выходе, или нажмите «Обновить до ") + r.version + u8 ("» вверху"));
+        });
+    });
+}
+
+void MainComponent::installUpdate (bool restart)
+{
+    auto exe = juce::File::getSpecialLocation (juce::File::currentExecutableFile);
+    juce::String error;
+    if (restart && engine.isPlaying())
+    {
+        say (u8 ("Сначала остановите воспроизведение — потом обновим"), true);
+        return;
+    }
+    if (! updater::install (exe, updater::pendingFile (exe), error))
+    {
+        updateReady = false;
+        if (restart)
+        {
+            say (u8 ("Не получилось обновить: ") + error + u8 (". Скачайте с сайта: naslux.ru/desktop/download"), true);
+            resized();
+        }
+        return;
+    }
+    updateReady = false;
+    if (restart)
+    {
+        saveSession();
+        // новая копия ждёт, пока старая закроется (одна программа за раз)
+        exe.startAsProcess ("--after-update");
+        juce::JUCEApplication::getInstance()->systemRequestedQuit();
+    }
 }

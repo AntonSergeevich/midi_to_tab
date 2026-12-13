@@ -34,6 +34,7 @@ public:
 
     std::function<void (const juce::String&)> onOpen, onDownload, onRemove, onAddToSetlist, onAddToSession;
     std::function<void()> onSync, onOwnFiles, onSetlistChanged;
+    std::function<void (const juce::StringArray&)> onAddManyToSetlist;
     std::function<void (const juce::String& songId, bool on)> onFavorite;
 
     void setSongs (std::vector<SongEntry> songs);
@@ -50,6 +51,13 @@ public:
     void refresh();
     void restyle();
 
+    // какой вариант песни брать в сет-лист: из плейлиста -- тот, что в нём;
+    // иначе скачанные 12 дорожек, любой скачанный, первый
+    juce::String bestSet (const SongEntry& song, const juce::String& file = {}) const;
+    // песни фильтра (все / избранное / плейлист) -- варианты для сет-листа по порядку
+    juce::StringArray filtered (const juce::String& key) const;
+    const std::vector<Playlist>& lists() const { return playlists; }
+
     void paint (juce::Graphics&) override;
     void resized() override;
 
@@ -63,7 +71,7 @@ private:
     juce::String current;
     bool setlistMode = false, connected = false;
 
-    juce::TextButton libTab, setTab, syncBtn, ownBtn, addOpenBtn;
+    juce::TextButton libTab, setTab, syncBtn, ownBtn, addOpenBtn, allToSetBtn;
     juce::TextEditor search;
     juce::ToggleButton onlyLocal;
     juce::ComboBox filter;                       // все / избранное / плейлист с сайта

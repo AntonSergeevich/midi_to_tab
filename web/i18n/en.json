@@ -2302,5 +2302,7 @@
  "Формат файла": "File format",
  "без сдвига": "no shift",
  "Темп и тональность — минус и голос вместе (MP3 или WAV)": "Tempo and key: backing and vocals together (MP3 or WAV)",
- "Скачать MP3": "Download MP3"
+ "Скачать MP3": "Download MP3",
+ "Скачать программу": "Download the app",
+ "— последняя версия, дальше обновляется сама": "— the latest version, it then updates itself"
 }

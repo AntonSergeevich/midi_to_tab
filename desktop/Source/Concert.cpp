@@ -540,12 +540,31 @@ public:
     struct Row { juce::String id, title, meta; bool local; };
     std::vector<Row> list;
 
+    juce::String key = "all";                    // all, fav, pl:<id>
+
     void rebuild()
     {
         list.clear();
-        for (auto& s : owner.library.songs())
-            for (auto& e : s.sets)
-                list.push_back ({ e.id, s.title, e.label, e.local });
+        // плейлист -- его песни по порядку; избранное -- только ★
+        std::vector<const SongEntry*> songs;
+        const Playlist* pl = nullptr;
+        for (auto& p : owner.library.lists())
+            if (key == "pl:" + p.id)
+                pl = &p;
+        if (pl != nullptr)
+        {
+            for (auto& id : pl->songs)
+                for (auto& s : owner.library.songs())
+                    if (s.id == id)
+                        songs.push_back (&s);
+        }
+        else
+            for (auto& s : owner.library.songs())
+                if (key != "fav" || s.fav)
+                    songs.push_back (&s);
+        for (auto* s : songs)
+            for (auto& e : s->sets)
+                list.push_back ({ e.id, s->title, e.label, e.local });
         setSize (getWidth(), juce::jmax (40, (int) list.size() * 58));
         repaint();
     }
@@ -779,6 +798,35 @@ PrepareConcert::PrepareConcert (Library& lib, Concert& c, juce::StringArray& o) 
     source = std::make_unique<Source> (*this);
     rows = std::make_unique<Order> (*this);
     sourceView.setViewedComponent (source.get(), false);
+    sourceFilter.addItem (u8 ("Все песни"), 1);
+    sourceFilter.addItem (u8 ("★ Избранное"), 2);
+    if (! library.lists().empty())
+        sourceFilter.addSectionHeading (u8 ("Мои плейлисты"));
+    for (size_t i = 0; i < library.lists().size(); ++i)
+        sourceFilter.addItem (u8 ("♫ ") + library.lists()[i].name, 10 + (int) i);
+    sourceFilter.setSelectedId (1, juce::dontSendNotification);
+    sourceFilter.onChange = [this] {
+        auto id = sourceFilter.getSelectedId();
+        source->key = id == 2 ? juce::String ("fav")
+                    : id >= 10 && id - 10 < (int) library.lists().size() ? "pl:" + library.lists()[(size_t) id - 10].id
+                                                                          : juce::String ("all");
+        addAllBtn.setButtonText (id == 2 ? u8 ("+ Всё избранное") : id >= 10 ? u8 ("+ Весь плейлист") : u8 ("+ Все песни"));
+        source->rebuild();
+    };
+    addAllBtn.setButtonText (u8 ("+ Все песни"));
+    addAllBtn.setTooltip (u8 ("Все песни списка — в конец концерта, по порядку (из плейлиста — как на сайте)"));
+    addAllBtn.onClick = [this] {
+        for (auto& id : library.filtered (source->key))
+            if (! order.contains (id))
+            {
+                order.add (id);
+                if (auto* e = library.find (id); e != nullptr && ! e->local && onDownload)
+                    onDownload (id);
+            }
+        changed();
+    };
+    addAndMakeVisible (sourceFilter);
+    addAndMakeVisible (addAllBtn);
     rowsView.setViewedComponent (rows.get(), false);
     sourceView.setScrollBarsShown (true, false);
     rowsView.setScrollBarsShown (true, false);
@@ -904,6 +952,10 @@ void PrepareConcert::resized()
 
     auto left = r.removeFromLeft (270).reduced (14);
     left.removeFromTop (30);
+    sourceFilter.setBounds (left.removeFromTop (32));
+    left.removeFromTop (8);
+    addAllBtn.setBounds (left.removeFromBottom (34));
+    left.removeFromBottom (8);
     sourceView.setBounds (left);
     auto right = r.removeFromRight (276).reduced (14);
     right.removeFromTop (30);

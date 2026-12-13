@@ -92,7 +92,8 @@ private:
     std::unique_ptr<Order> rows;
     juce::Viewport sourceView, rowsView;
     juce::ToggleButton autoAll, countIn;
-    juce::ComboBox gap;
+    juce::ComboBox gap, sourceFilter;
+    juce::TextButton addAllBtn;
     juce::TextButton checkBtn;
     ui::IconButton startBtn { ui::Icon::play, juce::String::fromUTF8 ("Начать концерт") };
     juce::Rectangle<int> statsArea, loadArea;

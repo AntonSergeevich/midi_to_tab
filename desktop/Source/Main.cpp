@@ -18,11 +18,21 @@ class NasluxStageApplication : public juce::JUCEApplication
 public:
     const juce::String getApplicationName() override { return JUCE_APPLICATION_NAME_STRING; }
     const juce::String getApplicationVersion() override { return JUCE_APPLICATION_VERSION_STRING; }
-    bool moreThanOneInstanceAllowed() override { return false; }
+    // после обновления новая копия стартует, пока старая ещё закрывается
+    bool moreThanOneInstanceAllowed() override { return getCommandLineParameters().contains ("--after-update"); }
 
     void initialise (const juce::String&) override
     {
         juce::SystemStats::setApplicationCrashHandler (writeCrashNote);
+        if (getCommandLineParameters().contains ("--after-update"))
+        {
+            // старая версия держит свой файл, пока не закрылась: ждём (до 15 с),
+            // чтобы не делить с ней звуковую карту
+            auto exe = juce::File::getSpecialLocation (juce::File::currentExecutableFile);
+            auto old = exe.getSiblingFile (exe.getFileName() + ".old");
+            for (int i = 0; i < 75 && old.existsAsFile() && ! old.deleteFile(); ++i)
+                juce::Thread::sleep (200);
+        }
         window.reset (new MainWindow (getApplicationName()));
     }
     void shutdown() override

@@ -21,10 +21,15 @@ endif()
 juce_add_gui_app(NasluxStage
   PRODUCT_NAME "NASLUX Stage"
   COMPANY_NAME "NASLUX"
-  VERSION 0.4.0)
+  # значок программы (окно, панель задач, сам .exe) -- тот же, что у сайта
+  ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/Resources/icon.png"
+  ICON_SMALL "${CMAKE_CURRENT_SOURCE_DIR}/Resources/icon.png"
+  # Новая версия = новый релиз stage-v<версия>: программы у людей обновятся
+  # сами, только если номер здесь вырос (см. .github/workflows/desktop.yml)
+  VERSION 0.5.0)
 
 target_sources(NasluxStage PRIVATE
-  Source/Main.cpp Source/Api.cpp Source/Store.cpp Source/Engine.cpp Source/Library.cpp Source/Board.cpp Source/Concert.cpp Source/MainComponent.cpp)
+  Source/Main.cpp Source/Api.cpp Source/Store.cpp Source/Engine.cpp Source/Library.cpp Source/Board.cpp Source/Concert.cpp Source/MainComponent.cpp Source/Updater.cpp)
 
 target_compile_definitions(NasluxStage PRIVATE
   JUCE_WEB_BROWSER=0
@@ -36,7 +41,7 @@ target_compile_definitions(NasluxStage PRIVATE
   JUCE_APPLICATION_VERSION_STRING="$<TARGET_PROPERTY:NasluxStage,JUCE_VERSION>")
 
 target_link_libraries(NasluxStage
-  PRIVATE juce::juce_gui_extra juce::juce_audio_utils juce::juce_audio_devices juce::juce_audio_formats
+  PRIVATE juce::juce_gui_extra juce::juce_cryptography juce::juce_audio_utils juce::juce_audio_devices juce::juce_audio_formats
   PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_lto_flags juce::juce_recommended_warning_flags)
 
 # Linux -- только для проверки сборки: сеть через curl (на Windows -- своя)
@@ -49,8 +54,8 @@ endif()
 option(NASLUX_TESTS "Build engine tests" OFF)
 if(NASLUX_TESTS)
   juce_add_console_app(NasluxStageTests PRODUCT_NAME "NasluxStageTests")
-  target_sources(NasluxStageTests PRIVATE Tests/EngineTest.cpp Source/Engine.cpp Source/Store.cpp)
+  target_sources(NasluxStageTests PRIVATE Tests/EngineTest.cpp Source/Engine.cpp Source/Store.cpp Source/Updater.cpp)
   target_compile_definitions(NasluxStageTests PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_USE_MP3AUDIOFORMAT=1)
-  target_link_libraries(NasluxStageTests PRIVATE juce::juce_audio_utils juce::juce_audio_devices juce::juce_audio_formats
+  target_link_libraries(NasluxStageTests PRIVATE juce::juce_cryptography juce::juce_audio_utils juce::juce_audio_devices juce::juce_audio_formats
     PUBLIC juce::juce_recommended_config_flags)
 endif()

@@ -2,6 +2,7 @@
 // долях и на своём выходе, M глушит, отсчёт -- такт щелчков до музыки.
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "../Source/Engine.h"
+#include "../Source/Updater.h"
 
 static int failures = 0;
 static void check (bool ok, const char* what)
@@ -280,6 +281,23 @@ int main()
         cache.waitIdle (2000);
         check (! cache.has (mem) && cache.overBudget(), "не влезло в память -- играет с диска, без сбоя");
         cache.shutdown();
+    }
+    {
+        // обновление программы: сравнение версий и замена файла
+        check (updater::newer ("0.10.0", "0.9.3") && updater::newer ("0.5.0", "0.4.0") && ! updater::newer ("0.4.0", "0.4.0")
+                   && ! updater::newer ("0.3.9", "0.4.0") && updater::newer ("1.0", "0.9.9"),
+               "версии сравниваются числами");
+        auto exe = dir.getChildFile ("NASLUX Stage.exe");
+        exe.replaceWithText ("old");
+        auto fresh = updater::pendingFile (exe);
+        fresh.replaceWithText ("new");
+        juce::String error;
+        check (updater::install (exe, fresh, error) && exe.loadFileAsString() == "new"
+                   && updater::oldFile (exe).loadFileAsString() == "old" && ! fresh.exists(),
+               "новая версия встаёт на место старой, старая -- в .old");
+        check (! updater::install (exe, fresh, error) && exe.loadFileAsString() == "new", "нечего ставить -- программа не тронута");
+        updater::cleanup (exe);
+        check (! updater::oldFile (exe).exists() && exe.existsAsFile(), "после запуска .old убран");
     }
     dir.deleteRecursively();
     std::printf (failures ? "\nПРОВАЛОВ: %d\n" : "\nВсё в порядке\n", failures);

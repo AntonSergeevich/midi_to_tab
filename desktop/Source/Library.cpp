@@ -30,6 +30,7 @@ Library::Library()
     filter.onChange = [this] {
         auto id = filter.getSelectedId();
         filterKey = id == 2 ? juce::String ("fav") : id >= 10 && id - 10 < (int) playlists.size() ? "pl:" + playlists[(size_t) id - 10].id : juce::String ("all");
+        resized();
         rebuild();
     };
     addAndMakeVisible (filter);
@@ -48,7 +49,12 @@ Library::Library()
         if (current.isNotEmpty() && onAddToSetlist)
             onAddToSetlist (current);
     };
-    for (auto* b : { &syncBtn, &ownBtn, &addOpenBtn })
+    allToSetBtn.setTooltip (u8 ("Все песни этого списка — в конец сет-листа (что уже там — не повторяется)"));
+    allToSetBtn.onClick = [this] {
+        if (onAddManyToSetlist)
+            onAddManyToSetlist (filtered (filterKey));
+    };
+    for (auto* b : { &syncBtn, &ownBtn, &addOpenBtn, &allToSetBtn })
         addAndMakeVisible (b);
 
     list.setRowHeight (50);
@@ -86,7 +92,7 @@ void Library::restyle()
         b->setColour (juce::TextButton::textColourOnId, ink);
         b->setColour (juce::TextButton::textColourOffId, muted);
     }
-    for (auto* b : { &syncBtn, &ownBtn, &addOpenBtn })
+    for (auto* b : { &syncBtn, &ownBtn, &addOpenBtn, &allToSetBtn })
         b->setColour (juce::TextButton::buttonColourId, panel);
     list.repaint();
     repaint();
@@ -111,6 +117,13 @@ void Library::resized()
         auto f = r.removeFromTop (28);
         onlyLocal.setBounds (f.removeFromRight (112));
         filter.setBounds (f.reduced (0, 1).withTrimmedRight (6));
+        allToSetBtn.setVisible (filterKey != "all");
+        if (filterKey != "all")
+        {
+            allToSetBtn.setButtonText (filterKey == "fav" ? u8 ("+ Всё избранное в сет-лист") : u8 ("+ Весь плейлист в сет-лист"));
+            allToSetBtn.setBounds (r.removeFromBottom (34).reduced (2, 0));
+            r.removeFromBottom (6);
+        }
         auto b = r.removeFromBottom (34);
         syncBtn.setBounds (b.removeFromLeft (b.getWidth() / 2).reduced (2, 0));
         ownBtn.setBounds (b.reduced (2, 0));
@@ -127,6 +140,7 @@ void Library::showSetlist (bool yes)
     libTab.setToggleState (! yes, juce::dontSendNotification);
     for (auto* c : std::initializer_list<juce::Component*> { &search, &onlyLocal, &filter, &syncBtn, &ownBtn })
         c->setVisible (! yes);
+    allToSetBtn.setVisible (! yes && filterKey != "all");
     addOpenBtn.setVisible (yes);
     resized();
     rebuild();
@@ -201,6 +215,41 @@ void Library::setPlaylists (std::vector<Playlist> lists)
         filterKey = "all";
     filter.setSelectedId (id, juce::dontSendNotification);
     rebuild();
+}
+
+juce::String Library::bestSet (const SongEntry& song, const juce::String& file) const
+{
+    if (file.isNotEmpty())
+        for (auto& e : song.sets)
+            if (e.item.names.contains (file) || e.item.urls.joinIntoString ("|").contains (file))
+                return e.id;
+    for (auto& e : song.sets)
+        if (e.local && e.kind == 1)
+            return e.id;
+    for (auto& e : song.sets)
+        if (e.local)
+            return e.id;
+    return song.sets.empty() ? juce::String() : song.sets.front().id;
+}
+
+juce::StringArray Library::filtered (const juce::String& key) const
+{
+    juce::StringArray ids;
+    for (auto& p : playlists)
+        if (key == "pl:" + p.id)
+        {
+            for (int i = 0; i < p.songs.size(); ++i)
+                for (auto& s : all)
+                    if (s.id == p.songs[i])
+                        ids.addIfNotAlreadyThere (bestSet (s, p.files[i]));
+            ids.removeEmptyStrings();
+            return ids;
+        }
+    for (auto& s : all)
+        if (key != "fav" || s.fav)
+            ids.addIfNotAlreadyThere (bestSet (s));
+    ids.removeEmptyStrings();
+    return ids;
 }
 
 void Library::refresh()
@@ -493,6 +542,27 @@ void Library::menuFor (int index)
     if (row.set == -1)
     {
         auto& s = all[(size_t) row.song];
+        // в сет-лист -- прямо со строки песни (из избранного и плейлиста тоже)
+        juce::String file;
+        for (auto& p : playlists)
+            if (filterKey == "pl:" + p.id && p.songs.indexOf (s.id) >= 0)
+                file = p.files[p.songs.indexOf (s.id)];
+        auto best = bestSet (s, file);
+        if (best.isNotEmpty())
+        {
+            auto* e = find (best);
+            auto there = setlist.contains (best);
+            m.addItem ((there ? u8 ("Уже в сет-листе") : u8 ("+ В сет-лист")) + (e != nullptr && s.sets.size() > 1 ? u8 (" (") + e->label + ")" : juce::String()),
+                       ! there, false, [this, best] { if (onAddToSetlist) onAddToSetlist (best); });
+            if (s.sets.size() > 1)
+            {
+                juce::PopupMenu other;
+                for (auto& v : s.sets)
+                    other.addItem (v.label, ! setlist.contains (v.id), false, [this, id = v.id] { if (onAddToSetlist) onAddToSetlist (id); });
+                m.addSubMenu (u8 ("В сет-лист другой вариант"), other);
+            }
+            m.addSeparator();
+        }
         m.addItem (s.fav ? u8 ("Убрать из избранного") : u8 ("★ В избранное"), [this, id = s.id, on = ! s.fav] {
             if (onFavorite)
                 onFavorite (id, on);
