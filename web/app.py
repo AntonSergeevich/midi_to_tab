@@ -524,6 +524,10 @@ def api_health(request: Request):
                                  for j in storage.unfinished_studio_jobs() if (j.settings or {}).get("engine") == "suno"][:10],
                         **storage.suno_usage(time.time() - 30 * 86400),
                         "отказы": storage.suno_failures()},
+        # письма владельцу о новых обращениях: только «работает ли» и сколько
+        # адресов -- самих почт здесь нет (ответ попадает в журнал CI)
+        "письма_об_обращениях": {"почта_настроена": mailer.available()[0],
+                                 "адресов": len(support_notify_to())},
         "распознавание_слов": _lyrics_health(),
         "runpod_ключ": studio.runpod_key_check(),
         "тексты_песен": (f"ИИ-шлюз Beget ({llm.model()})" if llm_up() else
@@ -1114,12 +1118,43 @@ def api_support(
         )
 
     ticket_id = storage.create_ticket(user.id, address, key, text)
+    _notify_admins(ticket_id, key, text, address)
     spec = support.TOPICS[key]
     response = JSONResponse(
         {"ok": True, "id": ticket_id, "days": spec["days"], "note": spec["note"]}
     )
     attach_cookie(response, user.id, request)
     return response
+
+
+def support_notify_to() -> list[str]:
+    """Куда писать о новом обращении: почты администраторов сайта (учётные
+    записи, вошедшие в админку по ключу) и, если задана, SUPPORT_NOTIFY_EMAIL."""
+    extra = [a.strip() for a in os.environ.get("SUPPORT_NOTIFY_EMAIL", "").split(",") if a.strip()]
+    return sorted(set(storage.admin_emails()) | set(extra))
+
+
+def _notify_admins(ticket_id: str, topic: str, text: str, address: str) -> None:
+    """Письмо владельцу о новом обращении (владелец 13.12: отзывы о бете
+    программы не должны лежать в админке незамеченными). В фоне: почтовый
+    сервер не задерживает ответ человеку, а его сбой не теряет обращение."""
+    targets = support_notify_to()
+    if not targets or not mailer.available()[0]:
+        return
+    title = support.topic_title(topic)
+    stage = text.startswith("[NASLUX Stage")
+    subject = f"NASLUX: {'отзыв о программе' if stage else 'новое обращение'} — {title}"
+    body = (f"{title}\nОт: {address}\n\n{text}\n\n"
+            f"Ответить: https://naslux.ru/admin (раздел «Обращения»). Ответ уйдёт человеку на почту.\n")
+
+    def send() -> None:
+        for to in targets:
+            try:
+                mailer.send(to, subject, body)
+            except Exception as exc:  # noqa: BLE001 -- почта не должна ронять обращение
+                print(f"[ticket {ticket_id}] письмо владельцу {to} не ушло: {exc}")
+
+    threading.Thread(target=send, daemon=True).start()
 
 
 @app.get("/api/support")
@@ -1165,7 +1200,8 @@ def api_admin_tickets(request: Request, status: str = ""):
                 "urgency": level.as_dict(),
             }
         )
-    return {"tickets": items}
+    mail_ok, mail_why = mailer.available()
+    return {"tickets": items, "notifyTo": support_notify_to(), "mailOk": mail_ok, "mailWhy": mail_why}
 
 
 @app.post("/api/admin/ticket/{ticket_id}")

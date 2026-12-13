@@ -929,6 +929,14 @@ class Storage:
             )
         return ticket_id
 
+    def admin_emails(self) -> list[str]:
+        """Почты администраторов -- им приходят письма о новых обращениях."""
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT email FROM users WHERE is_admin = 1 AND email IS NOT NULL AND email != ''"
+            ).fetchall()
+        return sorted({row["email"] for row in rows})
+
     def tickets(self, status: str | None = None, limit: int = 200) -> list[dict]:
         query = "SELECT * FROM tickets"
         params: tuple = ()

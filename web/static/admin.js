@@ -76,7 +76,11 @@ const escapeHtml = (text) => {
 };
 
 async function loadTickets() {
-  const { tickets } = await (await fetch('/api/admin/tickets')).json();
+  const { tickets, notifyTo, mailOk, mailWhy } = await (await fetch('/api/admin/tickets')).json();
+  // куда приходят письма о новых обращениях -- чтобы было видно, что они вообще приходят
+  $('ticketNotify').textContent = !mailOk ? `Письма о новых обращениях не уходят: ${mailWhy}`
+    : (notifyTo || []).length ? `Письмо о каждом новом обращении приходит на: ${notifyTo.join(', ')}`
+    : 'Письма о новых обращениях некуда слать: у учётной записи администратора не указана почта — войдите в аккаунт с почтой и снова введите ключ админки.';
   if (!tickets.length) {
     $('tickets').innerHTML = '<p class="muted">Обращений нет.</p>';
     return;
