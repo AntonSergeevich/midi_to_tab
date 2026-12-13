@@ -1346,6 +1346,15 @@ def guide_page() -> HTMLResponse:
     return page("guide.html")
 
 
+@app.get("/stage", response_class=HTMLResponse)
+def stage_page() -> HTMLResponse:
+    """Программа NASLUX Stage для Windows (бета): скачать и оставить отзыв."""
+    latest = desktop_release.latest() or {}
+    size = latest.get("size") or 0
+    return page("stage.html", {"version": html.escape(latest.get("version") or "последняя"),
+                               "size": f"{size / 1048576:.0f} МБ" if size else "около 8 МБ"})
+
+
 @app.get("/privacy", response_class=HTMLResponse)
 def privacy_page() -> HTMLResponse:
     return page("privacy.html")

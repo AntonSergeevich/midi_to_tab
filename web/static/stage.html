@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#15161c">
+<title>NASLUX Stage для Windows — мультитрек для репетиций и концертов (бета) | NASLUX</title>
+<meta name="description" content="Бесплатная бета программы NASLUX Stage для Windows: ваши треки и дорожки с naslux.ru играют без интернета, аккорды и доли на экране, сет-лист и режим концерта.">
+<link rel="canonical" href="https://naslux.ru/stage">
+<meta property="og:title" content="NASLUX Stage для Windows — бета">
+<meta property="og:description" content="Мультитрек для репетиций и концертов: дорожки, аккорды, сет-лист, режим концерта.">
+<meta property="og:image" content="https://naslux.ru/static/img/stage-concert.webp">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
+<link rel="stylesheet" href="/static/app.css">
+<style>
+.st-hero { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin: 6px 0 10px; }
+.st-beta { display: inline-block; padding: 3px 10px; border-radius: 999px; background: rgba(217,154,78,.16);
+  color: var(--accent, #e2a35b); font-weight: 700; font-size: 13px; letter-spacing: .4px; }
+.st-shot { width: 100%; border-radius: 14px; border: 1px solid var(--border); display: block; margin: 14px 0; }
+.st-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin: 18px 0 26px; }
+.st-grid div { padding: 16px 18px; border-radius: 14px; border: 1px solid var(--border); }
+.st-grid b { display: block; margin-bottom: 6px; }
+.st-steps li { margin: 0 0 8px; }
+.st-form textarea { width: 100%; min-height: 120px; box-sizing: border-box; }
+.st-form input[type=email] { width: 100%; box-sizing: border-box; margin: 8px 0; }
+.st-small { font-size: 14px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <a href="/" class="brand"><img src="/static/logo.svg" alt="" width="76" height="24"><span>NASLUX</span></a>
+    <nav class="topnav" aria-label="Разделы">
+      <a href="/studio">Студия</a>
+      <a href="/#chords">Аккорды</a>
+      <a href="/pricing">Тарифы</a>
+      <a href="/account" id="account" class="who">Вход</a>
+      <a href="/pricing" id="access" class="badge" hidden></a>
+    </nav>
+  </header>
+  <script src="/static/nav.js"></script>
+
+  <main class="gd">
+    <p class="lp-kicker">Программа для Windows <span class="st-beta">БЕТА</span></p>
+    <h1>NASLUX Stage — мультитрек для репетиций и концертов</h1>
+    <p class="muted" data-noi18n>Ваши треки и дорожки с NASLUX — у вас на компьютере и без интернета: глушите любую партию,
+      играйте под минус с метрономом в мониторах, видьте аккорды и доли. Сет-лист и режим «Концерт» —
+      песни сменяются за секунду. Бесплатно, пока идёт бета.</p>
+    <div class="gd-actions st-hero">
+      <a class="lp-btn" href="/desktop/download" id="download">Скачать для Windows</a>
+      <span class="muted st-small" data-noi18n>Версия {{version}} · {{size}} · Windows 10 и 11, 64 бит</span>
+    </div>
+
+    <img class="st-shot" src="/static/img/stage-rehearsal.webp" alt="NASLUX Stage: дорожки песни, аккорды над ними, метроном" width="1280" height="755" loading="lazy">
+
+    <div class="st-grid" data-noi18n>
+      <div><b>Дорожки по отдельности</b>Вокал, барабаны, бас, гитара — каждую можно заглушить, сделать громче
+        или вывести на свой выход звуковой карты (в мониторы, в пульт).</div>
+      <div><b>Аккорды и доли</b>Над дорожками — аккорды и такты; на концерте — крупно «сейчас» и «дальше».</div>
+      <div><b>Сет-лист и концерт</b>Песни по порядку, заранее в памяти: следующая — PageDown или педалью,
+        сама через паузу, на бис — щелчком.</div>
+      <div><b>Без интернета</b>Скачали песню один раз — играет где угодно. Сама программа обновляется сама.</div>
+    </div>
+
+    <img class="st-shot" src="/static/img/stage-concert.webp" alt="Режим «Концерт»: сет-лист, аккорд сейчас и дальше, следующая песня" width="1280" height="755" loading="lazy">
+
+    <h2>Как начать</h2>
+    <ol class="st-steps" data-noi18n>
+      <li>Скачайте программу и положите файл в постоянную папку (например, «Документы»).</li>
+      <li>Запустите. Windows может предупредить «Неизвестный издатель» — нажмите «Подробнее» →
+        «Выполнить в любом случае»: в бете у программы ещё нет цифровой подписи.</li>
+      <li>На сайте: <a href="/account#desktop">Аккаунт</a> → «Подключить программу», введите код в программе.</li>
+      <li>Слева появятся ваши песни из <a href="/studio">Студии</a> — двойной щелчок скачивает и открывает.</li>
+    </ol>
+    <p class="muted st-small" data-noi18n>Это бета: что-то может работать не идеально. Если программа закрылась сама, рядом с
+      песнями остаётся файл crash.txt (%APPDATA%\NASLUX Stage) — приложите его текст к отзыву, это очень поможет.</p>
+
+    <h2 id="feedback">Отзыв о бете</h2>
+    <p class="muted">Что понравилось, что неудобно, чего не хватает на репетиции или на сцене — читаем каждый отзыв.</p>
+    <form class="st-form" id="feedbackForm">
+      <textarea id="fbText" maxlength="3900" required placeholder="Например: на концерте не хватает…"></textarea>
+      <input type="email" id="fbEmail" placeholder="Почта для ответа (если вы не вошли)">
+      <button type="submit" class="lp-btn">Отправить отзыв</button>
+      <p class="muted st-small" id="fbMsg" role="status"></p>
+    </form>
+  </main>
+
+  <footer class="legal">
+    <a href="/privacy">Политика конфиденциальности</a>
+    <a href="/offer">Оферта</a>
+    <a href="/guide">Видеоинструкция</a>
+    <a href="/stage">Программа для Windows (бета)</a>
+    <a href="/updates">Что нового</a>
+    <span>© NASLUX</span>
+  </footer>
+</div>
+<script>
+document.getElementById('feedbackForm').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const msg = document.getElementById('fbMsg');
+  const text = document.getElementById('fbText').value.trim();
+  if (!text) return;
+  const form = new FormData();
+  form.append('topic', 'idea');
+  form.append('body', '[NASLUX Stage бета] ' + text);
+  form.append('email', document.getElementById('fbEmail').value.trim());
+  msg.textContent = 'Отправляем…';
+  try {
+    const r = await fetch('/api/support', { method: 'POST', body: form, credentials: 'same-origin' });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(data.detail || 'Не получилось отправить');
+    document.getElementById('fbText').value = '';
+    msg.textContent = 'Спасибо! Отзыв получен — ответ придёт на почту и в аккаунт.';
+  } catch (error) {
+    msg.textContent = String(error.message || error);
+  }
+});
+</script>
+</body>
+</html>

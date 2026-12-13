@@ -29,6 +29,7 @@ APP_PAGES = [
     ("/studio", "0.9", "weekly"),
     ("/pricing", "0.6", "monthly"),
     ("/guide", "0.7", "monthly"),
+    ("/stage", "0.6", "monthly"),
     ("/offer", "0.2", "yearly"),
     ("/privacy", "0.2", "yearly"),
 ]
