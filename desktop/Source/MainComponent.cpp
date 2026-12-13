@@ -363,12 +363,24 @@ MainComponent::MainComponent()
     concertView.onPlay = [this] { autoStartAt = 0; togglePlay(); };
     concertView.onStop = [this] { autoStartAt = 0; stopToStart(); };
     concertView.onNext = [this] { stepSetlist (1); };
+    concertView.onPrev = [this] { stepSetlist (-1); };
     concertView.onCue = [this] (int i) {
+        auto& list = library.setlist;
+        if (! juce::isPositiveAndBelow (i, list.size()))
+            return;
         if (engine.isPlaying())
         {
-            say (u8 ("Сейчас играет песня — сначала стоп (Enter), потом выбирайте другую"), true);
+            // во время игры не прерываем: щёлкнутая песня -- следующая (и сыгранная тоже: на бис)
+            if (list[i] == current)
+                return;
+            auto again = queuedId == list[i];
+            queuedId = again ? juce::String() : list[i];
+            refreshConcert();
+            say (again ? u8 ("Следующая — снова по порядку")
+                       : u8 ("Следующей будет «") + concertView.items[(size_t) i].title + u8 ("» — PageDown или кнопка справа внизу. Щёлкнуть ещё раз — отменить."));
             return;
         }
+        queuedId = {};
         cueConcert (i, false);
     };
     concertView.onAfter = [this] (int k) {
@@ -1081,6 +1093,8 @@ void MainComponent::stepSetlist (int delta)
     }
     auto i = list.indexOf (current);
     auto next = i < 0 ? 0 : i + delta;
+    if (concertMode && delta > 0 && list.contains (queuedId))
+        next = list.indexOf (queuedId);           // выбрана вне порядка (на бис)
     if (! juce::isPositiveAndBelow (next, list.size()))
     {
         say (delta > 0 ? u8 ("Это последняя песня сет-листа") : u8 ("Это первая песня сет-листа"));
@@ -1156,6 +1170,8 @@ void MainComponent::open (const juce::String& id)
     updateTitle();
     say (error.isNotEmpty() ? error : u8 ("Готово. Пробел — играть/пауза, ← → — по тактам, протяжка по линейке — петля."),
          error.isNotEmpty());
+    if (concertMode)
+        refreshConcert();                        // экран концерта -- на новую песню
     grabKeyboardFocus();
 }
 
@@ -1376,6 +1392,9 @@ void MainComponent::refreshConcert()
     for (auto& id : list)
         concertView.items.push_back (describe (id));
     concertView.now = list.indexOf (current);
+    if (queuedId == current || ! list.contains (queuedId))
+        queuedId = {};
+    concertView.queued = list.indexOf (queuedId);
     concertView.countdown = -1;
     concertView.refresh();
     updatePills();
@@ -1404,12 +1423,13 @@ void MainComponent::songEnded()
     if (! concertMode || i < 0)
         return;
     auto after = concert.afterOf (current);
-    if (i + 1 >= list.size())
+    auto next = list.contains (queuedId) ? list.indexOf (queuedId) : i + 1;
+    if (next >= list.size())
     {
-        say (u8 ("Концерт окончен. Спасибо!"));
+        say (u8 ("Концерт окончен. Спасибо! На бис — щёлкните песню в сет-листе слева."));
         return;
     }
-    cueConcert (i + 1, after == Concert::rightAway);
+    cueConcert (next, after == Concert::rightAway);
     if (after == Concert::autoNext)
     {
         autoStartAt = juce::Time::getMillisecondCounterHiRes() + concert.gap * 1000.0;

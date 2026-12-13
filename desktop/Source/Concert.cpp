@@ -74,7 +74,10 @@ ConcertView::ConcertView (Engine& e) : engine (e)
     nextBtn.iconSize = 30;
     nextBtn.setTooltip (u8 ("Следующая песня — PageDown или педаль"));
     nextBtn.onClick = [this] { if (onNext) onNext(); };
-    for (auto* b : { &stopBtn, &playBtn, &nextBtn })
+    prevBtn.iconSize = 26;
+    prevBtn.setTooltip (u8 ("Предыдущая песня — PageUp"));
+    prevBtn.onClick = [this] { if (onPrev) onPrev(); };
+    for (auto* b : { &stopBtn, &prevBtn, &playBtn, &nextBtn })
         addAndMakeVisible (b);
     auto names = Concert::afterNames();
     for (int k = 0; k < names.size(); ++k)
@@ -121,22 +124,23 @@ void ConcertView::refresh()
             addAndMakeVisible (c);
         }
     metroChip->colour = accent;
-    auto next = now + 1;
+    auto next = nextIndex();
+    prevBtn.setEnabled (! locked && now > 0);
     if (juce::isPositiveAndBelow (next, (int) items.size()))
     {
         auto& it = items[(size_t) next];
         nextBtn.setButtonText (it.title);
-        nextBtn.sub = u8 ("Следующая · PageDown · ") + (it.ready > 0.99f ? u8 ("в памяти") : it.local ? u8 ("загружается") : u8 ("не скачана"));
+        nextBtn.sub = (queued >= 0 ? u8 ("Выбрана следующей · PageDown · ") : u8 ("Следующая · PageDown · ")) + (it.ready > 0.99f ? u8 ("в памяти") : it.local ? u8 ("загружается") : u8 ("не скачана"));
         nextBtn.setEnabled (! locked);
     }
     else
     {
         nextBtn.setButtonText (items.empty() ? u8 ("Сет-лист пуст") : u8 ("Конец концерта"));
-        nextBtn.sub = items.empty() ? u8 ("Подготовка концерта — вверху") : u8 ("Это последняя песня");
+        nextBtn.sub = items.empty() ? u8 ("Подготовка концерта — вверху") : u8 ("Последняя. На бис — щёлкните песню слева");
         nextBtn.setEnabled (false);
     }
     // последние песни -- чтобы текущая была на виду
-    listFirst = juce::jmax (0, now - 2);
+    listFirst = juce::jmax (0, juce::jmin (now - 2, (int) items.size() - visibleCards()));
     resized();
     repaint();
 }
@@ -237,7 +241,7 @@ int ConcertView::cardAt (juce::Point<int> p) const
     for (int i = listFirst; i < (int) items.size(); ++i)
     {
         auto b = cardBounds (i);
-        if (b.getY() > listArea.getBottom())
+        if (b.getBottom() > listArea.getBottom() - 44)
             break;
         if (b.contains (p))
             return i;
@@ -252,6 +256,21 @@ void ConcertView::mouseDown (const juce::MouseEvent& e)
     auto i = cardAt (e.getPosition());
     if (i >= 0 && onCue)
         onCue (i);
+}
+
+void ConcertView::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w)
+{
+    // длинный концерт: сыгранные песни -- колесом вверх (на бис)
+    if (! listArea.contains (e.getPosition()) || std::abs (w.deltaY) < 1.0e-4f)
+        return;
+    auto most = juce::jmax (0, (int) items.size() - visibleCards());
+    listFirst = juce::jlimit (0, most, listFirst + (w.deltaY > 0 ? -1 : 1));
+    repaint();
+}
+
+int ConcertView::visibleCards() const
+{
+    return juce::jmax (1, (listArea.getHeight() - 40 - 60 - 44) / 82 + 1);
 }
 
 void ConcertView::resized()
@@ -276,7 +295,9 @@ void ConcertView::resized()
         b->setBounds (ab.removeFromLeft (w).reduced (2, 3));
     }
     stopBtn.setBounds (buttons.removeFromLeft (84).withSizeKeepingCentre (84, 84));
-    buttons.removeFromLeft (16);
+    buttons.removeFromLeft (12);
+    prevBtn.setBounds (buttons.removeFromLeft (64).withSizeKeepingCentre (64, 64));
+    buttons.removeFromLeft (12);
     playBtn.setBounds (buttons.removeFromLeft (120));
     buttons.removeFromLeft (16);
     auto nextW = juce::jmin (440, buttons.getWidth());
@@ -315,10 +336,10 @@ void ConcertView::paint (juce::Graphics& g)
     for (int i = listFirst; i < (int) items.size(); ++i)
     {
         auto b = cardBounds (i);
-        if (b.getBottom() > listArea.getBottom())
+        if (b.getBottom() > listArea.getBottom() - 44)
             break;
         auto& it = items[(size_t) i];
-        auto state = i < now ? 0 : i == now ? 1 : i == now + 1 ? 2 : 3;
+        auto state = i == now ? 1 : i == nextIndex() ? 2 : i < now ? 0 : 3;
         auto box = b.toFloat();
         if (state == 1)
         {
@@ -365,6 +386,14 @@ void ConcertView::paint (juce::Graphics& g)
             g.drawText (label, gapRow, juce::Justification::centred);
         }
     }
+    if (! items.empty())
+    {
+        g.setColour (muted.withAlpha (0.8f));
+        g.setFont (juce::FontOptions (12.0f));
+        g.drawFittedText (u8 ("Щелчок по песне: на стопе — открыть её, во время игры — сыграть следующей (и на бис). "
+                              "Колесо — к сыгранным."),
+                          listArea.reduced (18, 10).removeFromBottom (34), juce::Justification::centredLeft, 2);
+    }
     if (items.empty())
     {
         g.setColour (muted);
@@ -376,7 +405,7 @@ void ConcertView::paint (juce::Graphics& g)
     // ----- песня
     auto s = stageArea;
     auto titleRow = s.removeFromTop (96);
-    auto chipsRow = titleRow.removeFromRight (240);
+    auto chipsRow = titleRow.removeFromRight (260);
     g.setColour (muted);
     g.setFont (juce::FontOptions (15.0f));
     g.drawText (now >= 0 ? u8 ("Песня ") + juce::String (now + 1) + u8 (" из ") + juce::String ((int) items.size())
@@ -396,13 +425,15 @@ void ConcertView::paint (juce::Graphics& g)
         auto x = chipsRow.getRight();
         for (int k = tags.size(); --k >= 0;)
         {
-            auto w = juce::GlyphArrangement::getStringWidthInt (juce::FontOptions (16.0f, juce::Font::bold), tags[k]) + 28;
+            // с запасом: шрифт Windows шире, чем мерили (тональность обрезалась)
+            auto w = juce::jmax (k == 0 && song->key.isNotEmpty() ? 76 : 96,
+                                 juce::GlyphArrangement::getStringWidthInt (juce::FontOptions (16.0f, juce::Font::bold), tags[k]) + 36);
             auto chip = juce::Rectangle<int> (x - w, chipsRow.getBottom() - 46, w, 36);
             g.setColour (panel);
             g.fillRoundedRectangle (chip.toFloat(), 10);
             g.setColour (text);
             g.setFont (juce::FontOptions (16.0f, juce::Font::bold));
-            g.drawText (tags[k], chip, juce::Justification::centred);
+            g.drawFittedText (tags[k], chip.reduced (8, 0), juce::Justification::centred, 1, 0.8f);
             x -= w + 8;
         }
     }
@@ -526,7 +557,7 @@ void ConcertView::paint (juce::Graphics& g)
     {
         g.setColour (accent.withAlpha (0.8f));
         g.setFont (juce::FontOptions (12.0f));
-        g.drawText (u8 ("Экран заблокирован: работают пробел, PageDown, Enter и педаль"), stageArea.withHeight (20),
+        g.drawText (u8 ("Экран заблокирован: работают пробел, PageDown/PageUp, Enter и педаль"), stageArea.withHeight (20),
                     juce::Justification::centredRight);
     }
 }

@@ -26,7 +26,7 @@ juce_add_gui_app(NasluxStage
   ICON_SMALL "${CMAKE_CURRENT_SOURCE_DIR}/Resources/icon.png"
   # Новая версия = новый релиз stage-v<версия>: программы у людей обновятся
   # сами, только если номер здесь вырос (см. .github/workflows/desktop.yml)
-  VERSION 0.5.0)
+  VERSION 0.5.1)
 
 target_sources(NasluxStage PRIVATE
   Source/Main.cpp Source/Api.cpp Source/Store.cpp Source/Engine.cpp Source/Library.cpp Source/Board.cpp Source/Concert.cpp Source/MainComponent.cpp Source/Updater.cpp)

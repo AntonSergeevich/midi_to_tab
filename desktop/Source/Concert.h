@@ -26,13 +26,15 @@ public:
 
     std::vector<StageItem> items;
     int now = -1;                                // открытая песня -- номер в items
+    int queued = -1;                             // выбрана следующей вне порядка (на бис), -1 -- по порядку
+    int nextIndex() const { return queued >= 0 ? queued : now + 1; }
     const LocalSong* song = nullptr;
     const std::vector<Lane>* lanes = nullptr;
     const Concert* concert = nullptr;
     double countdown = -1;                       // > 0 -- следующая начнётся сама через столько секунд
 
     std::function<void (int)> onCue, onMute, onAfter;
-    std::function<void()> onPlay, onStop, onNext, onMetro;
+    std::function<void()> onPlay, onStop, onNext, onPrev, onMetro;
     std::function<bool()> metroOn;
 
     void refresh();                              // песни, дорожки или тема поменялись
@@ -43,12 +45,13 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
     void mouseDown (const juce::MouseEvent&) override;
+    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
 
 private:
     class Chip;
     Engine& engine;
     bool locked = false;
-    ui::IconButton stopBtn { ui::Icon::stop }, playBtn { ui::Icon::play }, nextBtn { ui::Icon::next };
+    ui::IconButton stopBtn { ui::Icon::stop }, playBtn { ui::Icon::play }, nextBtn { ui::Icon::next }, prevBtn { ui::Icon::prev };
     juce::OwnedArray<juce::TextButton> afterBtns;
     juce::OwnedArray<Chip> chips;
     std::unique_ptr<Chip> metroChip;
@@ -58,6 +61,7 @@ private:
     double shownPos = -1;
 
     int cardAt (juce::Point<int> p) const;
+    int visibleCards() const;
     juce::Rectangle<int> cardBounds (int i) const;
     void chordsAt (double pos, juce::String& chord, juce::String& next, int& beatsToNext, juce::StringArray& later) const;
     void barAt (double pos, int& bar, int& beat) const;

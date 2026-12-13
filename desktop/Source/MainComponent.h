@@ -69,6 +69,7 @@ private:
     ConcertView concertView { engine };
     Concert concert;
     bool concertMode = false, wasPlaying = false;
+    juce::String queuedId;                       // выбрана следующей вне порядка (на бис)
     double autoStartAt = 0;                      // мс: когда начнётся следующая сама (0 -- нет)
     juce::uint32 lastPill = 0;
     // низ
