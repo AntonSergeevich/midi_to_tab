@@ -2574,6 +2574,7 @@ class StudioRunner:
     def _from_suno(self, job_id: str, mode: str, why: str) -> bool:
         """Suno не принял задачу (кончились деньги GenAPI, сбой у них): та же
         задача -- на YuE2, за ту же цену, без повторной загрузки."""
+        from . import genapi
         print(f"Suno не взял задачу {job_id}: {why} -- переходим на YuE2", file=sys.stderr, flush=True)
         job = self.storage.job(job_id)
         settings = dict(job.settings or {})
@@ -2584,7 +2585,8 @@ class StudioRunner:
         task_input["prompt"] = ", ".join(p for p in (english_style(task_input.get("prompt", "")), voice)
                                          if p)[:1024]
         task_input.update(closeness="melody", cfg_scale=1.0, creativity=0.5)
-        settings.update(engine="yue2", input=task_input, fellBack="suno")
+        # почему Suno не взял -- в задаче (видно в проверке здоровья), не только в журнале
+        settings.update(engine="yue2", input=task_input, fellBack="suno", fellBackWhy=genapi.neutral(why)[:300])
         settings.pop("remote", None)
         self.storage.update_job(job_id, settings=settings, status="running", progress=3,
                                 stage="Делаем на своём движке")

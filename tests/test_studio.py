@@ -3207,6 +3207,10 @@ def test_suno_for_everyone_own_songs_suno_others_yue2(studio_app, monkeypatch):
     runner._run(song)
     after = app_module.storage.job(song).settings
     assert moved == ["yue2"] and after["fellBack"] == "suno" and "remote" not in after
+    # почему Suno не взял -- видно в проверке здоровья, а не только в журнале
+    assert "недостаточно средств" in after["fellBackWhy"]
+    failures = app_module.storage.suno_failures()
+    assert failures[0]["итог"] == "ушла на свой движок" and "недостаточно средств" in failures[0]["ответ"]
 
 
 def _tone(path, seconds=3, silent=False):

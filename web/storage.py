@@ -1463,6 +1463,29 @@ class Storage:
                 " AND status = 'done' AND created_at >= ?", (since,)).fetchone()
         return {"песен_за_30_дней": row["n"], "рублей_за_30_дней": row["rub"]}
 
+    def suno_failures(self, limit: int = 5) -> list[dict]:
+        """Последние отказы Suno (GenAPI): задача упала с ошибкой или ушла на
+        свой движок, потому что Suno её не принял. Для проверки здоровья:
+        когда, что за режим, номер запроса GenAPI (по нему проба забирает
+        сырой ответ без новой оплаты) и что ответили. Без текста песни и
+        без данных человека."""
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT created_at, status, error,"
+                " json_extract(settings, '$.mode') AS mode,"
+                " json_extract(settings, '$.remote.id') AS rid,"
+                " json_extract(settings, '$.fellBack') AS fell,"
+                " json_extract(settings, '$.fellBackWhy') AS why"
+                " FROM jobs WHERE json_extract(settings, '$.kind') = 'studio'"
+                " AND ((json_extract(settings, '$.engine') = 'suno' AND status = 'error')"
+                "      OR json_extract(settings, '$.fellBack') = 'suno')"
+                " ORDER BY created_at DESC LIMIT ?", (limit,)).fetchall()
+        return [{"когда": time.strftime("%d.%m %H:%M", time.localtime(r["created_at"])),
+                 "режим": r["mode"], "запрос": r["rid"],
+                 "итог": "ушла на свой движок" if r["fell"] == "suno" and r["status"] != "error" else "ошибка",
+                 "ответ": ((r["why"] or r["error"] or "") if r["fell"] == "suno" else (r["error"] or ""))[:300]}
+                for r in rows]
+
     def studio_jobs(self, user_id: str, limit: int = 400) -> list[Job]:
         """Задачи Студии: переделки, дописанные партии, разделения на GPU."""
         with self._connect() as conn:

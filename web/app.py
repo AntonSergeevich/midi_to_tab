@@ -503,7 +503,8 @@ def api_health(request: Request):
                         "идут": [{"режим": (j.settings or {}).get("mode"), "запрос": ((j.settings or {}).get("remote") or {}).get("id"),
                                   "этап": j.stage, "минут": round((time.time() - j.created_at) / 60, 1)}
                                  for j in storage.unfinished_studio_jobs() if (j.settings or {}).get("engine") == "suno"][:10],
-                        **storage.suno_usage(time.time() - 30 * 86400)},
+                        **storage.suno_usage(time.time() - 30 * 86400),
+                        "отказы": storage.suno_failures()},
         "распознавание_слов": _lyrics_health(),
         "runpod_ключ": studio.runpod_key_check(),
         "тексты_песен": (f"ИИ-шлюз Beget ({llm.model()})" if llm_up() else
