@@ -496,7 +496,8 @@ function lyricsFull(open) {
 
 function statusLine(j) {
   if (j.status === 'error') {
-    return `<span class="bad">${pick(OOPS, seedOf(j.id))}</span><span class="muted">${esc(j.error)}</span>`;
+    // отказ нейросети -- так и написать, с её словами (не «упс»)
+    return `<span class="bad">${j.refused ? 'Нейросеть отказала' : pick(OOPS, seedOf(j.id))}</span><span class="muted">${esc(j.error)}</span>`;
   }
   if (j.expired) return '<span class="muted">файлы удалены: трек долго не открывали. Загрузите его заново и отметьте ★</span>';
   if (j.status !== 'done') {
@@ -513,7 +514,8 @@ function statusLine(j) {
   // Скоро уборка: за неделю предупреждаем -- ★ сохраняет трек навсегда
   const left = j.expiresAt && !j.fav ? Math.ceil((j.expiresAt * 1000 - Date.now()) / 86400000) : 99;
   const soon = left <= 7 ? `<span class="st-expire">удалится через ${Math.max(1, left)} ${plural(Math.max(1, left), 'день', 'дня', 'дней')} — ☆ сохранит навсегда</span>` : '';
-  return `<span class="muted">${esc(MODE[j.mode] ? MODE[j.mode].title : j.title)}${key}${length} · ${when}</span>${soon}`;
+  const note = j.note ? `<span class="st-expire">${esc(j.note)}</span>` : '';
+  return `<span class="muted">${esc(MODE[j.mode] ? MODE[j.mode].title : j.title)}${key}${length} · ${when}</span>${note}${soon}`;
 }
 
 function playButton(f, title) {

@@ -110,6 +110,39 @@ def status(rid: str) -> dict:
     return call("GET", f"/request/get/{rid}")
 
 
+class GenApiRefused(RuntimeError):
+    """Нейросеть отказала по запросу (статус error): в answer -- её слова."""
+
+    def __init__(self, answer: str):
+        super().__init__(f"GenAPI: {answer}")
+        self.answer = answer
+
+
+GENERIC = "произошла ошибка"
+
+
+def explain(answer: str, mode: str = "create") -> str:
+    """Отказ нейросети -- человеку: её формулировка и что с этим делать.
+    Владелец 13.12: «надо высвечивать, что был отказ и формулировку»."""
+    answer = neutral(answer).strip().rstrip(".") or "без объяснения"
+    low = answer.lower()
+    if "групп" in low or "исполнител" in low or "артист" in low:
+        hint = ("В описании стиля есть имя реальной группы или исполнителя — так нельзя. "
+                "Опишите звучание словами (жанр, темп, голос, инструменты) и запустите снова")
+    elif any(w in low for w in ("текст", "lyrics", "слов", "оскорб", "запрещ", "модерац", "contain")):
+        hint = "Нейросеть не пропустила слова песни — поменяйте строки, которые могли её смутить, и запустите снова"
+    elif GENERIC in low and mode in ("restyle", "continue", "extend"):
+        hint = ("Причину она не называет. Для кавера так бывает, когда в загруженной записи она узнаёт "
+                "уже существующую песню — в том числе созданную ею раньше. Попробуйте позже; если "
+                "повторится — загрузите другую запись (например, голос под гитару) или напишите песню "
+                "с нуля с тем же текстом и стилем")
+    elif GENERIC in low:
+        hint = "Причину она не называет — обычно это сбой у неё. Попробуйте ещё раз через несколько минут"
+    else:
+        hint = ""
+    return f"нейросеть отказала: «{answer}»" + (f". {hint}" if hint else "")
+
+
 def wait(rid: str, timeout: int = 900, every: int = 5, progress=None) -> dict:
     """Ждать конца запроса; progress(stage, seconds) -- на каждом опросе."""
     started = time.time()
@@ -119,7 +152,7 @@ def wait(rid: str, timeout: int = 900, every: int = 5, progress=None) -> dict:
         if kind == "success":
             return state
         if kind in ("error", "failed", "cancelled"):
-            raise RuntimeError(f"GenAPI: {neutral(error_text(state))}")
+            raise GenApiRefused(neutral(error_text(state)))
         elapsed = time.time() - started
         if elapsed > timeout:
             raise RuntimeError("GenAPI не справился за отведённое время")

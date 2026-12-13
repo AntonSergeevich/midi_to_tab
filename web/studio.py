@@ -2380,6 +2380,11 @@ class StudioRunner:
             except RuntimeError as error:
                 if mode == "stems" and self._fallback_stems(job_id, str(error)):
                     return
+                if isinstance(error, genapi.GenApiRefused):
+                    # отказ -- виден человеку дольше обычной ошибки и с формулировкой
+                    fresh = self.storage.job(job_id)
+                    self.storage.update_job(job_id, settings={**(fresh.settings or {}), "refusal": error.answer[:300]})
+                    raise RuntimeError(genapi.explain(error.answer, mode)) from None
                 if "не справился за отведённое время" in str(error):
                     raise RuntimeError("нейросеть сейчас перегружена и не ответила вовремя — попробуйте позже") from None
                 raise
@@ -2785,4 +2790,4 @@ class StudioRunner:
         # когда не получилось: сообщение видно ERROR_SHOWN секунд, потом пропадает (владелец, 29.10)
         fresh = self.storage.job(job_id)
         self.storage.update_job(job_id, status="error", stage="", error=(
-            f"Не получилось: {reason[:300]}.{note}"), settings={**(fresh.settings or {}), "failedAt": time.time()})
+            f"Не получилось: {reason[:700]}.{note}"), settings={**(fresh.settings or {}), "failedAt": time.time()})

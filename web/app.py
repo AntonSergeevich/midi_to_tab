@@ -42,7 +42,7 @@ from midi2tab import audiochords, audioin, lyrics as lyrics_mod, separate
 from midi2tab.timing import GRIDS
 from midi2tab.tuning import TUNINGS
 
-from . import auth, billing, genapi, llm, mailer, oauth, releases, seo, studio, support
+from . import auth, billing, desktop_release, genapi, llm, mailer, oauth, releases, seo, studio, support
 from . import voice as own_voice
 from . import jobs as jobs_module
 from .jobs import JobRunner
@@ -331,6 +331,25 @@ def index() -> HTMLResponse:
                                "STUDIO_WHAT": _credits_what(plans["studio_month"]["studio_credits"]),
                                "PACK_PRICE": f"{plans['studio10']['price']:.0f}",
                                "DEMOS": _home_demos()})
+
+
+
+@app.get("/api/desktop/latest")
+def desktop_latest() -> JSONResponse:
+    """Программа NASLUX Stage спрашивает здесь, нет ли версии новее."""
+    value = desktop_release.latest()
+    if value is None:
+        return JSONResponse({"error": "нет данных о версии"}, status_code=503)
+    return JSONResponse(value, headers={"Cache-Control": "no-store"})
+
+
+@app.get("/desktop/download")
+def desktop_download() -> Response:
+    """Прямая ссылка на последнюю программу -- без входа в GitHub."""
+    value = desktop_release.latest()
+    if value is None or not value.get("url"):
+        return PlainTextResponse("Не удалось узнать последнюю версию, попробуйте через минуту.", status_code=503)
+    return RedirectResponse(value["url"], status_code=302)
 
 
 @app.get("/chords")
@@ -2035,6 +2054,12 @@ def _studio_job_payload(job) -> dict:
         "title": settings.get("title", "") + (
             f" · {settings.get('variant', 'новой версии').lower()}" if settings.get("from") else ""),
         "charged": settings.get("charged", 0),
+        "refused": bool(settings.get("refusal")),
+        # нейросеть не взяла -- сделали своим движком: человеку видно почему
+        "note": (f"Нейросеть отказала: «{settings['fellBackWhy']}» — сделали на нашем движке"
+                 if settings.get("fellBack") == "suno" and settings.get("fellBackWhy")
+                 # кончились деньги на нашем счёте нейросети -- это не отказ, человеку не показываем
+                 and not any(w in settings["fellBackWhy"].lower() for w in ("средств", "баланс", "402")) else ""),
         "bpm": (result.get("settings") or {}).get("bpm") or _first_analysis(result, "bpm"),
         "key": (result.get("settings") or {}).get("key_scale") or _first_analysis(result, "key"),
         "keys": {name: {"key": a.get("key"), "bpm": ((result.get("tempoFix") or {}).get(name)
@@ -2158,6 +2183,7 @@ def api_app_library(request: Request):
 
 HIDDEN_MODES = ("wav", "karaoke")   # служебные задачи: результат -- у версии трека-родителя
 ERROR_SHOWN = 120                    # сколько секунд видно «не получилось» -- потом исчезает
+REFUSAL_SHOWN = 3 * 86400            # отказ нейросети -- три дня: генерация идёт минуты, человек мог уйти
 
 
 def _error_gone(job) -> bool:
@@ -2166,7 +2192,8 @@ def _error_gone(job) -> bool:
     if job.status != "error":
         return False
     failed = (job.settings or {}).get("failedAt")
-    return not failed or time.time() - failed > ERROR_SHOWN
+    shown = REFUSAL_SHOWN if (job.settings or {}).get("refusal") else ERROR_SHOWN
+    return not failed or time.time() - failed > shown
 
 
 @app.get("/api/studio")

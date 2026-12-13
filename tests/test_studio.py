@@ -3163,6 +3163,21 @@ def test_suno_restyle_sends_our_mp3_link(studio_app, monkeypatch):
     assert sent[0]["audio_weight"] == 0.7 and sent[0]["instrumental"] is True and "prompt" not in sent[0]
     failed = app_module.storage.job(job_id)
     assert failed.status == "error" and "upstream failed" in failed.error
+    # отказ нейросети: так и сказано, с её словами, и видно не 2 минуты, а дни
+    assert "нейросеть отказала: «upstream failed»" in failed.error
+    import time
+    app_module.storage.update_job(job_id, settings={**failed.settings, "failedAt": time.time() - 3600})
+    shown = [j for j in client.get("/api/studio").json()["jobs"] if j["id"] == job_id]
+    assert shown and shown[0]["refused"] is True
+
+
+def test_suno_refusal_explained():
+    from web import genapi
+    generic = genapi.explain("Произошла ошибка. Пожалуйста, попробуйте еще раз или повторите попытку позже.", "restyle")
+    assert generic.startswith("нейросеть отказала: «Произошла ошибка") and "узнаёт" in generic
+    band = genapi.explain("Параметр tags не должен содержать названия существующих музыкальных групп", "create")
+    assert "имя реальной группы" in band
+    assert "Suno" not in genapi.explain("Suno failed")
 
 
 def test_genapi_key_sync_endpoint(studio_app, monkeypatch):
