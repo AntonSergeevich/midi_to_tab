@@ -2338,5 +2338,12 @@
  "загруженный трек": "uploaded track",
  "Кусок · ": "Clip · ",
  "Для службы поддержки": "For support",
- "↺ Вернуть по умолчанию": "↺ Reset to defaults"
+ "↺ Вернуть по умолчанию": "↺ Reset to defaults",
+ "Все дорожки сдвинутся вместе — под свой голос, строй или чтобы разучить медленнее. Бесплатно. Одну дорожку (например, из другого трека) — в её меню: «⋯» или удержание названия → «♯♭ Тональность этой дорожки».": "All tracks shift together — for your voice, tuning, or to learn it slower. Free. One track (e.g. from another song) — in its menu: “⋯” or hold its name → “♯♭ Key of this track”.",
+ "♯♭ Тональность этой дорожки…": "♯♭ Key of this track…",
+ "Тональность дорожки": "Track key",
+ "Сдвигается только эта дорожка — темп и длина те же, куски остаются на местах. Бесплатно.": "Only this track shifts — same tempo and length, clips stay in place. Free.",
+ "Сдвиг": "Shift",
+ "Сдвинуть": "Shift",
+ "Вернуть исходную": "Restore original"
 }

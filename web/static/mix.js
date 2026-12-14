@@ -534,11 +534,13 @@ async function init() {
   // версии их нет: они в исходной тональности и темпе.
   if (!shifted) {
     const taken = new Set(list.map((item) => item.name));
+    (job.extras || []).forEach((x) => { if (x.pitchOf) pitchInfo.set(x.url, { of: x.pitchOf, st: x.semitones || 0 }); });
     (job.extras || []).filter((x) => x.for === (params.get('file') || '')).forEach((x) => {
       let name = x.label;
       while (taken.has(name)) name += ' ·';
       taken.add(name);
-      list.push({ name, url: x.url, extra: x.name });
+      // сдвинутая копия дорожки (♯♭ у дорожки) -- только если на неё ссылаются куски
+      list.push({ name, url: x.url, extra: x.name, pitched: Boolean(x.pitchOf) });
     });
   }
   // Дорожки, добавленные кнопкой «Дорожки из Студии» (10.12): их файлы -- в
@@ -612,6 +614,7 @@ async function loadTracks(list) {
   list.forEach((item) => { item.key = item.key || keyOf(item.url, item.name); });
   const lanes = Array.isArray(memory.lanes) ? memory.lanes : null;
   const needed = new Set((lanes || []).flatMap((l) => (l.clips || []).map((c) => c.src)));
+  list = list.filter((item) => !item.pitched || needed.has(item.key));
   const kept = list.filter((item) => needed.has(item.key) || (!hidden.has(item.key) && !hidden.has(item.name)));
   if (kept.length) list = kept; else hidden.clear();   // убрать все нельзя
   showHidden();
@@ -3531,6 +3534,7 @@ function laneMenuHtml(i) {
   return `<b class="mx-menu-title" data-noi18n>${esc(t.name)}</b>`
     + (has ? `<button type="button" data-lanesave="${i}">💾 Сохранить дорожку в Студию — для других треков</button>`
       + `<button type="button" data-lanewav="${i}">⤓ Скачать дорожку (WAV, как звучит)</button>` : '')
+    + (has ? `<button type="button" data-lanepitch="${i}">♯♭ Тональность этой дорожки…</button>` : '')
     + `<button type="button" data-rename="${i}">✎ Переименовать</button>`
     + `<button type="button" data-loadfile="${i}">⤒ Загрузить файл на дорожку (по курсору)</button>`
     + (t.url && !t.uploading ? `<a href="${t.url}" download>⤓ Скачать исходный файл дорожки</a>` : '')
@@ -3568,6 +3572,8 @@ document.addEventListener('click', (e) => {
   if (saveLane) laneToStudio(Number(saveLane.dataset.lanesave));
   const wavLane = e.target.closest('#laneMenu [data-lanewav]');
   if (wavLane) laneToFile(Number(wavLane.dataset.lanewav));
+  const pitchLane = e.target.closest('#laneMenu [data-lanepitch]');
+  if (pitchLane) openLanePitch(Number(pitchLane.dataset.lanepitch));
   const rename = e.target.closest('#laneMenu [data-rename]');
   if (rename) openLabel(Number(rename.dataset.rename));
   if (!$('laneMenu').hidden && (!e.target.closest('#laneMenu') || e.target.closest('button, a'))) {
@@ -3589,6 +3595,134 @@ document.addEventListener('contextmenu', (e) => {
   seek(secAt(e, wave));
   openClipMenuAt(i, e.clientX, e.clientY);
 });
+
+// Тональность одной дорожки (владелец, 14.12: «загрузил два трека, чтобы
+// совместить, -- они в разной тональности, хочу подогнать под одну; а «Тон и
+// темп» сдвигает только изначальный трек»). Сервер сдвигает высоту
+// (rubberband, без «бурундука», длина та же) -- от исходного файла, даже если
+// дорожку уже сдвигали; куски дорожки переходят на сдвинутую копию.
+const pitchInfo = new Map();    // ссылка сдвинутой копии -> {of: ссылка исходника, st: полутоны}
+const originOf = (src) => pitchInfo.get(src.url) || { of: src.url, st: 0 };
+const keyCache = new Map();
+async function keyOfUrl(url) {
+  if (keyCache.has(url)) return keyCache.get(url);
+  const m = /^\/api\/studio\/file\/([^/]+)\/([^/?]+)/.exec(url || '');
+  if (!m) return '';
+  for (let tries = 0; tries < 30; tries++) {
+    const answer = await fetch(`/api/studio/${m[1]}/analysis?file=${encodeURIComponent(decodeURIComponent(m[2]))}`)
+      .then((r) => (r.ok ? r.json() : { error: 1 })).catch(() => ({ error: 1 }));
+    if (!answer.pending) {
+      const key = answer.error ? '' : answer.key || '';
+      keyCache.set(url, key);
+      return key;
+    }
+    if ($('pitchModal').hidden) return '';
+    await new Promise((r) => setTimeout(r, 2000));
+  }
+  return '';
+}
+// На сколько полутонов сдвинуть from, чтобы стало to: ближайший путь (−6…+5);
+// минор к мажору -- через параллельный (Am ~ C)
+function keyDistance(from, to) {
+  const parse = (k) => {
+    const m = /^([A-G][#b]?)(m?)/.exec(k || '');
+    if (!m) return null;
+    const i = SHARPS.indexOf(FLATS[m[1]] || m[1]);
+    return i < 0 ? null : { root: i, minor: m[2] === 'm' && !/^[A-G][#b]?maj/.test(k) };
+  };
+  const a = parse(from);
+  const b = parse(to);
+  if (!a || !b) return null;
+  let ra = a.root;
+  if (a.minor !== b.minor) ra = a.minor ? ra + 3 : ra - 3;     // к параллельной тональности
+  const d = ((b.root - ra) % 12 + 12) % 12;
+  return d > 6 ? d - 12 : d === 6 ? -6 : d;
+}
+
+async function openLanePitch(i) {
+  const t = tracks[i];
+  if (!t || !t.clips.length) return;
+  if (t.clips.some((c) => c.src.local || !c.src.url)) {
+    toast('Дорожка ещё сохраняется на сервере — через пару секунд попробуйте снова');
+    return;
+  }
+  const origins = [...new Set(t.clips.map((c) => c.src))].map(originOf);
+  const now = origins[0].st;                    // сколько уже сдвинуто от исходника
+  const modal = $('pitchModal');
+  const trackKey = analysis && analysis.key;
+  let laneKey = '';
+  const sync = () => {
+    const st = Number($('pitchTone').value);
+    $('pitchVal').textContent = toneText(st);
+    const became = laneKey ? transpose(laneKey, st) : '';
+    $('pitchNow').innerHTML = [
+      laneKey ? `Дорожка: <b>${esc(laneKey)}</b>${st ? ` → станет <b class="st-key">${esc(became)}</b>` : ''}`
+        : 'Дорожка: <b>определяем тональность…</b>',
+      trackKey ? `Трек: <b>${esc(trackKey)}</b>` : '',
+    ].filter(Boolean).join(' · ');
+    const fit = laneKey && trackKey ? keyDistance(laneKey, trackKey) : null;
+    $('pitchMatch').hidden = fit === null || fit === st;
+    if (fit !== null) $('pitchMatch').textContent = fit === 0 ? 'Вернуть как было — тональность уже как у трека'
+      : `Подогнать под трек: ${toneText(fit)}`;
+    $('pitchMatch').dataset.fit = fit ?? '';
+    $('pitchOk').disabled = st === now;
+    $('pitchOk').textContent = st === 0 && now ? 'Вернуть исходную' : 'Сдвинуть';
+  };
+  $('pitchTone').value = now;
+  modal.oninput = sync;
+  $('pitchMatch').onclick = () => { $('pitchTone').value = $('pitchMatch').dataset.fit; sync(); };
+  sync();
+  modal.hidden = false;
+  keyOfUrl(origins[0].of).then((key) => { laneKey = key; if (!modal.hidden) sync(); });
+  $('pitchCancel').onclick = () => { modal.hidden = true; };
+  $('pitchOk').onclick = () => { modal.hidden = true; shiftLane(t, Number($('pitchTone').value)); };
+}
+
+async function shiftLane(t, st) {
+  if (playing) pause();
+  const sources = [...new Set(t.clips.map((c) => c.src))];
+  toast(st ? `Сдвигаем «${t.name}»: ${toneText(st)}… полминуты-минута` : `Возвращаем «${t.name}» как было…`, 120000);
+  const swap = new Map();
+  try {
+    await Promise.all(sources.map(async (src) => {
+      const { of } = originOf(src);
+      let url = of;
+      let extra = '';
+      if (st) {
+        const form = new FormData();
+        form.append('url', of);
+        form.append('semitones', st);
+        form.append('label', `${t.name} ${st > 0 ? '+' : '−'}${Math.abs(st)}`);
+        form.append('version', params.get('file') || '');
+        const answer = await fetch(`/api/studio/${jobId}/lane-pitch`, { method: 'POST', body: form });
+        const made = await answer.json().catch(() => ({}));
+        if (!answer.ok) throw new Error(made.detail || 'сервер не ответил');
+        url = made.url;
+        extra = made.name;
+        pitchInfo.set(url, { of, st });
+      }
+      // назад к исходнику: он обычно уже загружен (дорожка трека или из Студии)
+      const have = [...files.values()].find((f) => f.url === url);
+      const own = url.startsWith(`/api/studio/file/${jobId}/`);
+      const key = have ? have.key : own ? keyOf(url) : linkKey(url);
+      if (!files.has(key)) {
+        const data = await audioBytes(url);
+        addSource(key, url, src.name, await ctx.decodeAudioData(data), extra);
+        if (!st && !own && !linked.some((x) => x.url === url)) linked = [...linked, { name: t.name, url }];
+      }
+      swap.set(src, files.get(key));
+    }));
+  } catch (error) {
+    toast(`Не получилось сдвинуть: ${error.message || error}`, 7000);
+    return;
+  }
+  remember();
+  t.clips.forEach((c) => { c.src = swap.get(c.src) || c.src; });
+  keepOffline();
+  render();
+  save();
+  toast(st ? `Готово: «${t.name}» ${toneText(st)}` : `«${t.name}» — снова в исходной тональности`);
+}
 
 // Дорожка одним файлом -- как звучит (её куски и обработка, без общей
 // громкости и M/S), от начала первого куска до конца последнего

@@ -1778,6 +1778,33 @@ def test_lane_saved_from_multitrack_is_marked(studio_app, tmp_path):
     assert listed[plain]["title"] == "Загруженный трек"
 
 
+def test_lane_pitch_makes_shifted_copy_of_own_file(studio_app, tmp_path):
+    """♯♭ у дорожки мультитрека (14.12): сдвинутая копия -- своей дорожкой при
+    треке, с пометкой, от какого файла и на сколько; чужие и левые ссылки -- нет."""
+    import subprocess
+
+    app_module, client, user, submitted = studio_app
+    app_module.storage.add_balance(user.id, 150)
+    other = _start(client).json()["jobId"]          # трек, откуда взяли дорожку
+    mix = _start(client).json()["jobId"]            # трек, где мультитрек
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=220:duration=2",
+                    "-b:a", "128k", f"{app_module.studio_runner.folder(other)}/restyle_1.mp3"], check=True)
+    for jid in (other, mix):
+        app_module.storage.update_job(jid, status="done", result={"files": [{"name": "restyle_1.mp3", "label": "Вариант 1"}]})
+    url = f"/api/studio/file/{other}/restyle_1.mp3"
+    assert client.post(f"/api/studio/{mix}/lane-pitch", data={"url": url, "semitones": 0}).status_code == 400
+    assert client.post(f"/api/studio/{mix}/lane-pitch", data={"url": "/etc/passwd", "semitones": 2}).status_code == 400
+    assert client.post(f"/api/studio/{mix}/lane-pitch",
+                       data={"url": f"/api/studio/file/{other}/state.json", "semitones": 2}).status_code == 409
+    made = client.post(f"/api/studio/{mix}/lane-pitch", data={"url": url, "semitones": -3, "label": "Гитара −3"})
+    assert made.status_code == 200, made.text
+    entry = made.json()
+    assert entry["pitchOf"] == url and entry["semitones"] == -3 and entry["url"].startswith(f"/api/studio/file/{mix}/extra_")
+    assert client.get(entry["url"]).status_code == 200
+    extras = app_module.storage.job(mix).result["extras"]
+    assert extras[-1]["name"] == entry["name"] and extras[-1]["label"] == "Гитара −3"
+
+
 def test_analysis_starts_in_background_then_is_cached(studio_app, monkeypatch):
     app_module, client, user, submitted = studio_app
     app_module.storage.add_balance(user.id, 150)

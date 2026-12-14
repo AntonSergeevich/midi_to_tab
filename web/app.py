@@ -2763,6 +2763,8 @@ def api_studio_analysis(job_id: str, request: Request, file: str = ""):
             or job.status != "done"):
         raise HTTPException(404, "Готовая работа не найдена")
     names = [f["name"] for f in (job.result or {}).get("files") or []]
+    # свои дорожки -- тоже: тональность дорожки в мультитреке (14.12)
+    names += [x["name"] for x in (job.result or {}).get("extras") or []]
     folder = studio_runner.folder(job_id)
     if file == "harmony" and (job.settings or {}).get("mode") == "stems":
         # Аккорды по партиям без голоса и барабанов: мелодия голоса и
@@ -3979,6 +3981,72 @@ async def api_studio_extra(job_id: str, request: Request, file: UploadFile = Fil
             os.remove(os.path.join(folder, name))
             raise HTTPException(400, f"К одному треку — не больше {EXTRAS_PER_TRACK} своих дорожек")
         result["extras"] = extras + [entry]
+        storage.update_job(job_id, result=result)
+    return {**entry, "url": f"/api/studio/file/{job_id}/{name}"}
+
+
+# Тональность одной дорожки мультитрека (владелец, 14.12: «загрузил два трека,
+# чтобы совместить, -- они в разной тональности; переключая дорожки,
+# тональность остаётся изначального трека»). «Тон и темп» сдвигает весь
+# набор партий трека; здесь -- одна дорожка (в т.ч. из другого трека или
+# загруженная): сдвинутая копия ложится своей дорожкой при этом треке, куски
+# на дорожке переходят на неё с теми же местами и обрезкой (длина та же --
+# rubberband меняет высоту, не темп). Сдвиг всегда от исходного файла --
+# без второй потери качества.
+_pitch_slot = threading.Semaphore(2)
+_STUDIO_FILE_URL = re.compile(r"^/api/studio/file/([A-Za-z0-9_-]+)/([A-Za-z0-9_.-]+)$")
+
+
+def _own_studio_file(user_id: str, url: str) -> str:
+    """Путь к файлу Студии по его ссылке -- только своему: партии, версии, свои дорожки."""
+    m = _STUDIO_FILE_URL.match(url.split("?")[0])
+    if not m:
+        raise HTTPException(400, "Сдвигать можно дорожки из Студии")
+    owner = storage.job(m.group(1))
+    if not owner or owner.user_id != user_id or (owner.settings or {}).get("kind") != "studio":
+        raise HTTPException(404, "Файл дорожки не найден")
+    result = owner.result or {}
+    names = {f["name"] for f in (result.get("files") or [])} | {x["name"] for x in (result.get("extras") or [])}
+    path = os.path.join(studio_runner.folder(owner.id), m.group(2))
+    if m.group(2) not in names or not os.path.isfile(path):
+        raise HTTPException(409, "Файл дорожки уже удалён по сроку хранения")
+    return path
+
+
+@app.post("/api/studio/{job_id}/lane-pitch")
+async def api_studio_lane_pitch(job_id: str, request: Request, url: str = Form(...), semitones: int = Form(0),
+                                label: str = Form(""), version: str = Form("")):
+    user = current_user(request)
+    job = storage.job(job_id)
+    if (not job or job.user_id != user.id or (job.settings or {}).get("kind") != "studio"
+            or job.status != "done"):
+        raise HTTPException(404, "Готовая работа не найдена")
+    semitones = max(-12, min(12, int(semitones)))
+    if not semitones:
+        raise HTTPException(400, "Выберите сдвиг")
+    if len((job.result or {}).get("extras") or []) >= EXTRAS_PER_TRACK:
+        raise HTTPException(400, f"К одному треку — не больше {EXTRAS_PER_TRACK} своих дорожек")
+    src = _own_studio_file(user.id, url)
+    folder = studio_runner.folder(job_id)
+    os.makedirs(folder, exist_ok=True)
+    name = f"extra_{secrets.token_hex(4)}.mp3"
+    dst = os.path.join(folder, name)
+
+    def work() -> None:
+        with _pitch_slot:
+            studio.shift_audio(src, dst, semitones, 1.0)
+    try:
+        await asyncio.to_thread(work)
+    except Exception:   # noqa: BLE001
+        if os.path.exists(dst):
+            os.remove(dst)
+        raise HTTPException(500, "Не получилось сдвинуть тональность — попробуйте ещё раз") from None
+    entry = {"name": name, "label": (label.strip() or "Дорожка")[:40], "for": version[:120],
+             "pitchOf": url.split("?")[0], "semitones": semitones}
+    with studio_runner._analysis_lock:
+        fresh = storage.job(job_id)
+        result = dict(fresh.result or {})
+        result["extras"] = (result.get("extras") or []) + [entry]
         storage.update_job(job_id, result=result)
     return {**entry, "url": f"/api/studio/file/{job_id}/{name}"}
 

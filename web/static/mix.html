@@ -285,7 +285,7 @@
 <div class="st-modal" id="shiftModal" hidden>
   <div class="st-modal-box" role="dialog" aria-modal="true" aria-labelledby="shiftTitle">
     <h3 id="shiftTitle">Тональность и темп</h3>
-    <p class="muted">Все дорожки сдвинутся вместе — под свой голос, строй или чтобы разучить медленнее. Бесплатно.</p>
+    <p class="muted">Все дорожки сдвинутся вместе — под свой голос, строй или чтобы разучить медленнее. Бесплатно. Одну дорожку (например, из другого трека) — в её меню: «⋯» или удержание названия → «♯♭ Тональность этой дорожки».</p>
     <p class="st-shift-now" id="shiftNow"></p>
     <label class="field knob"><span>Тональность <b id="shiftToneVal">без сдвига</b></span>
       <input type="range" id="shiftTone" min="-6" max="6" step="1" value="0"></label>
@@ -297,6 +297,21 @@
     <div class="st-modal-actions">
       <button type="button" id="shiftCancel">Отмена</button>
       <button type="button" class="primary" id="shiftOk" disabled>Сделать</button>
+    </div>
+  </div>
+</div>
+<!-- Тональность одной дорожки (14.12): два трека в разных тональностях -- под один -->
+<div class="st-modal" id="pitchModal" hidden>
+  <div class="st-modal-box" role="dialog" aria-modal="true" aria-labelledby="pitchTitle">
+    <h3 id="pitchTitle">Тональность дорожки</h3>
+    <p class="muted">Сдвигается только эта дорожка — темп и длина те же, куски остаются на местах. Бесплатно.</p>
+    <p class="st-shift-now" id="pitchNow"></p>
+    <label class="field knob"><span>Сдвиг <b id="pitchVal">без сдвига</b></span>
+      <input type="range" id="pitchTone" min="-12" max="12" step="1" value="0"></label>
+    <p><button type="button" class="st-linkbtn" id="pitchMatch" hidden></button></p>
+    <div class="st-modal-actions">
+      <button type="button" id="pitchCancel">Отмена</button>
+      <button type="button" class="primary" id="pitchOk" disabled>Сдвинуть</button>
     </div>
   </div>
 </div>
