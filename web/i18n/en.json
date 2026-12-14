@@ -2345,5 +2345,9 @@
  "Сдвигается только эта дорожка — темп и длина те же, куски остаются на местах. Бесплатно.": "Only this track shifts — same tempo and length, clips stay in place. Free.",
  "Сдвиг": "Shift",
  "Сдвинуть": "Shift",
- "Вернуть исходную": "Restore original"
+ "Вернуть исходную": "Restore original",
+ "✎ голос": "✎ voice",
+ "Записать голос заново или удалить его": "Re-record or delete your voice",
+ "создать, записать заново или удалить": "create, re-record or delete",
+ "Голос для песен «Моим голосом»:": "The voice for “My voice” songs:"
 }

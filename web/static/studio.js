@@ -555,6 +555,8 @@ function renderVoices() {
     // Поёт новые песни и переделки своих записей -- в остальных режимах не показываем.
     + (!['create', 'restyle'].includes(mode) || !own.open ? '' : own.ready
       ? `<button type="button" class="preset mine${voice === 'own' ? ' selected' : ''}" data-voice="own">🎙 Мой голос</button>`
+        // 14.12: «нет на сайте, где удалить голос» -- страница голоса отсюда
+        + '<a class="preset add" href="/voice" title="Записать голос заново или удалить его">✎ голос</a>'
       : '<a class="preset add" href="/voice">＋ Мой голос</a>');
 }
 
