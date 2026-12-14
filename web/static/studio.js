@@ -1489,7 +1489,7 @@ function plog(what, extra) {
     const t = new Date();
     const stamp = `${t.toLocaleTimeString('ru-RU')}.${String(t.getMilliseconds()).padStart(3, '0')}`;
     const state = a ? `t=${a.currentTime.toFixed(1)} ${a.paused ? 'пауза' : 'идёт'} rs=${a.readyState} ns=${a.networkState}` : '';
-    const sess = navigator.audioSession ? ` as=${navigator.audioSession.state || '?'}` : '';
+    const sess = navigator.audioSession ? ` as=${navigator.audioSession.state || '?'}/${navigator.audioSession.type || '?'}` : '';
     const line = `${stamp} ${document.hidden ? '[скрыта]' : '[видна]'} ${what}${extra ? ` (${extra})` : ''} · ${state}${sess}`;
     const log = JSON.parse(localStorage.getItem(PLOG_KEY) || '[]');
     log.push(line);
@@ -1509,8 +1509,23 @@ function plogAudio(el) {
   PLOG_EVENTS.forEach((ev) => el.addEventListener(ev, () => plog(`audio:${ev}`)));
   el.addEventListener('error', () => plog('audio:ОШИБКА', el.error ? `код ${el.error.code} ${el.error.message || ''}` : ''));
 }
+// Беззвучный режим iPhone (владелец, 14.12: «переключил в звук -- сразу
+// заиграл; выключил на играющем -- играет дальше»): трек, запущенный при
+// включённом беззвучном, шёл, но молча. Режим «музыка» (playback) у сессии
+// задан при загрузке (soundfx.js), но iPhone, похоже, применяет его только
+// при включении сессии -- переназначаем прямо перед play(), в том же касании.
+function playbackSession() {
+  try {
+    const session = navigator.audioSession;
+    if (!session || session.state === 'active') return;
+    if (session.type === 'playback') session.type = 'auto';
+    session.type = 'playback';
+  } catch (error) { /* старый Safari */ }
+}
+
 // play() с записью ответа iPhone: выполнил или отказал (и почему)
 function playLogged(el, why) {
+  playbackSession();
   plog(`play() ← ${why}`);
   const started = el.play();
   if (started && started.then) {
@@ -1626,6 +1641,7 @@ function reviveSound() {
   playback.revivedAt = Date.now();
   const audio = freshAudio();
   playback.wanted = true;
+  playbackSession();
   audio.play().then(syncButtons).catch(() => {
     playback.revive = true;
     playback.wanted = false;

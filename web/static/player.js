@@ -504,6 +504,14 @@ function watchAudioErrors(result) {
 
 // Запуск -- всегда из нажатия: там же будится Web Audio (на iPhone)
 function startPlayback() {
+  // беззвучный режим iPhone: «музыка» -- заново прямо перед play() (см. studio.js playbackSession)
+  try {
+    const session = navigator.audioSession;
+    if (session && session.state !== 'active') {
+      if (session.type === 'playback') session.type = 'auto';
+      session.type = 'playback';
+    }
+  } catch (error) { /* старый Safari */ }
   if (IOS_VOLUME && wantedLevel < 1) volumeGain();
   if (audioContext && audioContext.state !== 'running') audioContext.resume().catch(() => {});
   const started = clock.play();
