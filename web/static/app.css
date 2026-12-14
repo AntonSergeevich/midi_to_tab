@@ -1657,6 +1657,7 @@ header.top > nav.topnav {
   color: var(--text); font-size: 13.5px; cursor: pointer; text-decoration: none; min-height: 0; }
 @media (hover: hover) { .mx-lanemenu button:hover, .mx-lanemenu a:hover { background: var(--panel-hi); } }
 .mx-lanemenu .danger { color: var(--red); }
+.mx-lanemenu .mx-menu-title { display: block; padding: 6px 12px 4px; font-size: 13px; font-weight: 600; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Плеер не закрывает кнопку «Создать / Переделать» */
 body.has-player .st-go { bottom: var(--player-h, 72px); }

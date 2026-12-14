@@ -1765,6 +1765,19 @@ def test_upload_goes_straight_to_my_tracks_with_key_and_tempo(studio_app, monkey
     assert client.get(f"/studio/mix/{job_id}").status_code == 200
 
 
+def test_lane_saved_from_multitrack_is_marked(studio_app, tmp_path):
+    """Дорожка из мультитрека (14.12): та же бесплатная загрузка, но подписана --
+    в другом мультитреке она в «Дорожках из Студии» сверху."""
+    app_module, client, user, submitted = studio_app
+    job_id = client.post("/api/studio/upload", data={"rights": "own", "origin": "lane"},
+                         files={"file": ("Гитара — Песня.wav", b"RIFF0000WAVE")}).json()["jobId"]
+    plain = client.post("/api/studio/upload", data={"rights": "own"},
+                        files={"file": ("song.wav", b"RIFF0000WAVE")}).json()["jobId"]
+    listed = {j["id"]: j for j in client.get("/api/studio").json()["jobs"]}
+    assert listed[job_id]["title"] == "Дорожка из мультитрека" and listed[job_id]["mode"] == "upload"
+    assert listed[plain]["title"] == "Загруженный трек"
+
+
 def test_analysis_starts_in_background_then_is_cached(studio_app, monkeypatch):
     app_module, client, user, submitted = studio_app
     app_module.storage.add_balance(user.id, 150)

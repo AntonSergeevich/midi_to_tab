@@ -2716,9 +2716,13 @@ UPLOADS_PER_DAY = 40
 
 
 @app.post("/api/studio/upload")
-async def api_studio_upload(request: Request, file: UploadFile = File(...), rights: str = Form("")):
+async def api_studio_upload(request: Request, file: UploadFile = File(...), rights: str = Form(""),
+                            origin: str = Form("")):
     """Свой трек -- сразу в «Мои треки», бесплатно: слушать, узнать тональность
-    и темп, сдвинуть их, открыть в мультитреке, разделить на партии."""
+    и темп, сдвинуть их, открыть в мультитреке, разделить на партии.
+    origin="lane" -- дорожка, сохранённая из мультитрека (владелец, 14.12:
+    «надо её вставить в другой трек»): в другом мультитреке она -- в «Дорожки
+    из Студии»."""
     user = current_user(request)
     suffix = Path(file.filename or "").suffix.lower()
     if suffix not in ALLOWED or suffix in (".mid", ".midi"):
@@ -2728,7 +2732,8 @@ async def api_studio_upload(request: Request, file: UploadFile = File(...), righ
     if storage.studio_uploads_today(user.id) >= UPLOADS_PER_DAY:
         raise HTTPException(429, f"За сутки можно загрузить {UPLOADS_PER_DAY} треков — продолжим завтра")
     job = storage.create_job(user.id, (file.filename or "Трек")[:120], {
-        "kind": "studio", "mode": "upload", "title": "Загруженный трек", "engine": "local", "charged": 0,
+        "kind": "studio", "mode": "upload",
+        "title": "Дорожка из мультитрека" if origin == "lane" else "Загруженный трек", "engine": "local", "charged": 0,
         "rights": {"kind": rights, "at": time.time(), "ip": request.client.host if request.client else ""}})
     folder = studio_runner.folder(job.id)
     os.makedirs(folder, exist_ok=True)

@@ -1576,7 +1576,10 @@ document.addEventListener('pointerdown', (e) => {
   if (!grab || e.button > 0 || e.target.closest('button')) return;
   // Нажали на название и отпустили, не двигая, -- переименовать (dropTrack)
   const label = e.target.closest('b[data-label]');
-  if (tracks.length < 2) return;        // одна дорожка: щелчок по названию -- обычный click
+  if (tracks.length < 2) {              // одна дорожка: щелчок по названию -- обычный click,
+    if (e.pointerType === 'touch') holdToMenu(e, Number(grab.dataset.grab));   // удержание -- меню
+    return;
+  }
   if (e.pointerType !== 'mouse' && !e.target.closest('[data-grip]')) {
     // Пальцем по названию: подержать -- дорожка «поднимается» (отклик), можно нести
     if (e.pointerType === 'touch') holdToPick(e, grab);
@@ -1599,8 +1602,24 @@ function holdToPick(e, grab) {
     startDrag(e, grab, null, true);
     haptic('pick');
     drag.row.classList.add('dragging');
-    toast('Ведите пальцем вверх или вниз — дорожка встанет на новое место', 2500);
+    toast('Ведите вверх или вниз — переставить. Отпустите — меню дорожки', 2500);
   }, 380);
+  document.addEventListener('pointermove', early);
+  document.addEventListener('pointerup', cancel);
+  document.addEventListener('pointercancel', cancel);
+}
+// Удержание без перестановки (одна дорожка): 450 мс без движения -- меню
+function holdToMenu(e, i) {
+  const x0 = e.clientX;
+  const y0 = e.clientY;
+  const id = e.pointerId;
+  const cancel = () => { clearTimeout(timer); document.removeEventListener('pointermove', early); document.removeEventListener('pointerup', cancel); document.removeEventListener('pointercancel', cancel); };
+  const early = (ev) => { if (ev.pointerId === id && Math.hypot(ev.clientX - x0, ev.clientY - y0) > 8) cancel(); };
+  const timer = setTimeout(() => {
+    cancel();
+    lastDrag = Date.now() + 1500;          // щелчок от отпускания -- не переименование
+    openLaneMenuAt(i, x0, y0 + 12);
+  }, 450);
   document.addEventListener('pointermove', early);
   document.addEventListener('pointerup', cancel);
   document.addEventListener('pointercancel', cancel);
@@ -1648,13 +1667,15 @@ document.addEventListener('pointermove', (e) => {
 
 function dropTrack(e) {
   if (!drag || e.pointerId !== drag.id) return;
-  const { from, to, moved } = drag;
+  const { from, to, moved, held } = drag;
   const labelTap = drag.label;
   drag.rows.forEach((r) => { r.style.transform = ''; r.classList.remove('dragging'); });
   $('board').classList.remove('reordering');
   drag = null;
   if (moved) lastDrag = Date.now();
   if (!moved && e.type === 'pointerup' && labelTap !== null) openLabel(labelTap);
+  // подержали название и отпустили, не перенося, -- меню дорожки
+  if (!moved && held && e.type === 'pointerup') { lastDrag = Date.now() + 1500; openLaneMenuAt(from, e.clientX, e.clientY + 12); }
   if (moved) haptic('drop');
   if (!moved || from === to) return;
   const [t] = tracks.splice(from, 1);
@@ -2230,11 +2251,12 @@ document.addEventListener('pointerdown', (e) => {
     const edge = edgeAt(lane, sec, px, e.pointerType === 'touch');
     if (edge) [clip, grab] = edge;
     let holdMove = null;
+    let held = false;            // палец подержали: повёл -- кусок едет, отпустил на месте -- меню куска
     if (!clip) {
       clip = clipAt(lane, sec) || null;
       if (clip && e.pointerType !== 'touch') grab = 'move';
       // пальцем протяжка листает; нажать и подержать -- взять кусок
-      else if (clip) holdMove = setTimeout(() => { grab = 'move'; haptic('pick'); }, 350);
+      else if (clip) holdMove = setTimeout(() => { grab = 'move'; held = true; haptic('pick'); }, 350);
     }
     const add = e.ctrlKey || e.metaKey || e.shiftKey;
     if (add && clip) {                         // Ctrl/Shift + щелчок -- добавить кусок к выбранным
@@ -2322,6 +2344,11 @@ document.addEventListener('pointerdown', (e) => {
         render();
         save();
         if (playing) startAt(position());
+        return;
+      }
+      if (held && !moved && !pinch && ev.type === 'pointerup') {
+        seek(sec);
+        openClipMenuAt(index, ev.clientX, ev.clientY + 12);
         return;
       }
       if (!moved && !pinch && ev.type === 'pointerup') seek(sec);
@@ -2781,14 +2808,22 @@ function studioSets() {
   const sets = info.jobs.filter((c) => c.mode === 'stems' && c.status === 'done' && (c.files || []).length
     && !c.shift && c.id !== jobId);
   const here = (c) => (c.from === jobId ? 2 : 0) + (c.from === jobId && (!c.sourceFile || c.sourceFile === file) ? 1 : 0);
-  return sets.sort((a, b) => here(b) - here(a) || b.at - a.at).slice(0, 20).map((c) => {
+  // свои дорожки, сохранённые из мультитрека, и загруженные треки (14.12):
+  // одна дорожка -- целиком, без разделения
+  const singles = info.jobs.filter((c) => c.mode === 'upload' && c.status === 'done' && (c.files || []).length
+    && c.id !== jobId).sort((a, b) => b.at - a.at).slice(0, 20).map((c) => {
+    const lane = /из мультитрека/.test(c.title || '');
+    return { id: c.id, title: c.name.replace(/\.[^.]+$/, ''), what: lane ? 'дорожка, сохранённая из мультитрека' : 'загруженный трек',
+      files: c.files.slice(0, 1).map((f) => ({ name: c.name.replace(/\.[^.]+$/, ''), url: f.url })), lane };
+  });
+  return singles.filter((x) => x.lane).concat(sets.sort((a, b) => here(b) - here(a) || b.at - a.at).slice(0, 20).map((c) => {
     const owner = ownerOf(c);
     const version = owner && (owner.files || []).find((f) => f.name === c.sourceFile);
     return { id: c.id, title: owner ? owner.name : c.name,
       what: `${c.parts === 'minus' ? 'минус и голос' : `${c.files.length} ${plural(c.files.length, 'дорожка', 'дорожки', 'дорожек')}`}`
         + `${version && owner.files.length > 1 ? ` · ${version.label}` : ''}${c.from === jobId ? ' · этот трек' : ''}`,
       files: c.files.map((f) => ({ name: f.label, url: f.url })) };
-  });
+  }), singles.filter((x) => !x.lane));
 }
 
 let studioPicked = new Map();
@@ -3440,27 +3475,139 @@ $('fxAi').addEventListener('click', (e) => {
   const b = e.target.closest('[data-voiceop]');
   if (b) voiceOp(fxLane, b.dataset.voiceop);
 });
-// «⋯» у дорожки: редкие действия -- чтобы ручке громкости хватало места
-function openLaneMenu(button) {
-  const i = Number(button.dataset.lanemenu);
-  const t = tracks[i];
-  if (!t) return;
+// Меню дорожки и куска (владелец, 14.12: «удержанием пальца на дорожке --
+// меню, где сохранить дорожку: её надо вставить в другой трек»; «и вообще
+// меню удержанием, где можно»). Открывается: «⋯» у дорожки, удержанием
+// пальца на названии или на куске (отпустили, не сдвинув), правой кнопкой мыши.
+let menuKeepUntil = 0;      // меню открылось под пальцем -- щелчок от его отпускания не закрывает
+function showMenu(html, x, y) {
   const menu = $('laneMenu');
-  menu.innerHTML = `<button type="button" data-loadfile="${i}">⤒ Загрузить файл на дорожку (по курсору)</button>`
+  menu.innerHTML = html;
+  menu.hidden = false;
+  menu.style.left = `${Math.max(8, Math.min(window.innerWidth - menu.offsetWidth - 8, x)) + window.scrollX}px`;
+  const top = y + menu.offsetHeight > window.innerHeight - 8 ? Math.max(8, y - menu.offsetHeight) : y;
+  menu.style.top = `${top + window.scrollY}px`;
+  menuKeepUntil = Date.now() + 300;
+  haptic('light');
+}
+function laneMenuHtml(i) {
+  const t = tracks[i];
+  const has = t.clips.length > 0;
+  return `<b class="mx-menu-title" data-noi18n>${esc(t.name)}</b>`
+    + (has ? `<button type="button" data-lanesave="${i}">💾 Сохранить дорожку в Студию — для других треков</button>`
+      + `<button type="button" data-lanewav="${i}">⤓ Скачать дорожку (WAV, как звучит)</button>` : '')
+    + `<button type="button" data-rename="${i}">✎ Переименовать</button>`
+    + `<button type="button" data-loadfile="${i}">⤒ Загрузить файл на дорожку (по курсору)</button>`
     + (t.url && !t.uploading ? `<a href="${t.url}" download>⤓ Скачать исходный файл дорожки</a>` : '')
     + `<button type="button" class="danger" data-remove="${i}">× Убрать дорожку из микса</button>`;
-  menu.hidden = false;
+}
+function openLaneMenu(button) {
+  const i = Number(button.dataset.lanemenu);
+  if (!tracks[i]) return;
   const box = button.getBoundingClientRect();
-  menu.style.left = `${Math.max(8, Math.min(window.innerWidth - menu.offsetWidth - 8, box.left)) + window.scrollX}px`;
-  menu.style.top = `${box.bottom + window.scrollY + 4}px`;
+  showMenu(laneMenuHtml(i), box.left, box.bottom + 4);
+}
+function openLaneMenuAt(i, x, y) {
+  if (!tracks[i]) return;
+  choose(i, null);
+  showMenu(laneMenuHtml(i), x, y);
+}
+function openClipMenuAt(i, x, y) {
+  const t = tracks[i];
+  if (!t) return;
+  const count = picks.size > 1 ? ` (${picks.size})` : '';
+  showMenu(`<b class="mx-menu-title">Кусок · <span data-noi18n>${esc(t.name)}</span></b>`
+    + '<button type="button" data-clipop="cut">✂ Разрезать здесь</button>'
+    + `<button type="button" data-clipop="copy">⧉ Копировать${count}</button>`
+    + `<button type="button" data-clipop="cutout">✂ Вырезать${count}</button>`
+    + (clipboard ? '<button type="button" data-clipop="paste">⎘ Вставить сюда</button>' : '')
+    + `<button type="button" data-lanesave="${i}">💾 Сохранить всю дорожку в Студию</button>`
+    + `<button type="button" class="danger" data-clipop="delete">× Удалить кусок${count}</button>`, x, y);
 }
 document.addEventListener('click', (e) => {
   const opener = e.target.closest('[data-lanemenu]');
   if (opener) { openLaneMenu(opener); return; }
+  const op = e.target.closest('#laneMenu [data-clipop]');
+  if (op) ({ cut, copy, paste, cutout: cutOut, delete: () => deleteClip() })[op.dataset.clipop]();
+  const saveLane = e.target.closest('#laneMenu [data-lanesave]');
+  if (saveLane) laneToStudio(Number(saveLane.dataset.lanesave));
+  const wavLane = e.target.closest('#laneMenu [data-lanewav]');
+  if (wavLane) laneToFile(Number(wavLane.dataset.lanewav));
+  const rename = e.target.closest('#laneMenu [data-rename]');
+  if (rename) openLabel(Number(rename.dataset.rename));
   if (!$('laneMenu').hidden && (!e.target.closest('#laneMenu') || e.target.closest('button, a'))) {
+    if (!e.target.closest('#laneMenu') && Date.now() < menuKeepUntil) return;
     setTimeout(() => { $('laneMenu').hidden = true; }, 0);
   }
 });
+// Правая кнопка мыши: по шапке дорожки -- меню дорожки, по куску -- меню куска
+document.addEventListener('contextmenu', (e) => {
+  const head = e.target.closest('[data-grab]');
+  const wave = e.target.closest('canvas[data-wave]');
+  if (!head && !wave) return;
+  e.preventDefault();
+  if (head) { openLaneMenuAt(Number(head.dataset.grab), e.clientX, e.clientY); return; }
+  const i = Number(wave.dataset.wave);
+  const clip = duration ? clipAt(tracks[i], secAt(e, wave)) : null;
+  if (!clip) { openLaneMenuAt(i, e.clientX, e.clientY); return; }
+  if (!picks.has(clip)) choose(i, clip);
+  seek(secAt(e, wave));
+  openClipMenuAt(i, e.clientX, e.clientY);
+});
+
+// Дорожка одним файлом -- как звучит (её куски и обработка, без общей
+// громкости и M/S), от начала первого куска до конца последнего
+async function renderLane(i) {
+  const t = tracks[i];
+  const from = Math.min(...t.clips.map(clipStart));
+  const to = Math.max(...t.clips.map(clipEnd));
+  const rate = ctx.sampleRate;
+  const offline = new OfflineAudioContext(2, Math.max(1, Math.ceil((to - from) * rate)), rate);
+  const fx = laneChain(offline, t, false);
+  fx.output.connect(limiter(offline)).connect(offline.destination);
+  t.clips.forEach((clip) => schedule(offline, clip, from, 0, fx.input, to));
+  return offline.startRendering();
+}
+const laneFileName = (t) => `${(t.name || 'Дорожка').replace(/[\\/:*?"<>|]+/g, ' ').trim()} — ${(job && job.name || 'naslux').replace(/\.[^.]+$/, '')}`.slice(0, 110);
+
+async function laneToStudio(i) {
+  const t = tracks[i];
+  if (!t || !t.clips.length) return;
+  toast('Собираем дорожку…', 60000);
+  try {
+    const form = new FormData();
+    form.append('file', wav(await renderLane(i)), `${laneFileName(t)}.wav`);
+    form.append('rights', ['own', 'cover'].includes(job && job.rights) ? job.rights : 'own');
+    form.append('origin', 'lane');
+    toast('Сохраняем в Студию…', 60000);
+    const up = await fetch('/api/studio/upload', { method: 'POST', body: form });
+    const made = await up.json().catch(() => ({}));
+    if (!up.ok) throw new Error(made.detail || 'сервер не принял файл');
+    note(`Дорожка «${esc(t.name)}» сохранена в Студии. Чтобы вставить её в другой трек: откройте его мультитрек → `
+      + '«Дорожки из Студии…» — она там, сверху списка.');
+    toast('Дорожка сохранена в Студии');
+  } catch (error) {
+    toast(`Не получилось сохранить дорожку: ${error.message || error}`, 7000);
+  }
+}
+
+async function laneToFile(i) {
+  const t = tracks[i];
+  if (!t || !t.clips.length) return;
+  toast('Собираем дорожку…');
+  try {
+    const blob = wav(await renderLane(i));
+    if (window.saveFile) { window.saveFile(blob, `${laneFileName(t)}.wav`); } else {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `${laneFileName(t)}.wav`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+    }
+  } catch (error) {
+    toast('Не получилось собрать дорожку в этом браузере');
+  }
+}
 
 $('fxList').addEventListener('click', (e) => {
   const chosen = e.target.closest('[data-fxpick]');

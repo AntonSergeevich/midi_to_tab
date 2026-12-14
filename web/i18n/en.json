@@ -2321,5 +2321,20 @@
  "Почта для ответа (если вы не вошли)": "Email for a reply (if you are not signed in)",
  "Например: на концерте не хватает…": "For example: on stage I miss…",
  "Спасибо! Отзыв получен — ответ придёт на почту и в аккаунт.": "Thank you! Feedback received — the reply will come by email and to your account.",
- "Не получилось отправить": "Could not send"
+ "Не получилось отправить": "Could not send",
+ "💾 Сохранить дорожку в Студию — для других треков": "💾 Save the track to the Studio — for other songs",
+ "⤓ Скачать дорожку (WAV, как звучит)": "⤓ Download the track (WAV, as it sounds)",
+ "✎ Переименовать": "✎ Rename",
+ "✂ Разрезать здесь": "✂ Split here",
+ "⧉ Копировать": "⧉ Copy",
+ "✂ Вырезать": "✂ Cut",
+ "⎘ Вставить сюда": "⎘ Paste here",
+ "💾 Сохранить всю дорожку в Студию": "💾 Save the whole track to the Studio",
+ "× Удалить кусок": "× Delete the clip",
+ "Ведите вверх или вниз — переставить. Отпустите — меню дорожки": "Move up or down to reorder. Release for the track menu",
+ "Собираем дорожку…": "Rendering the track…",
+ "Дорожка сохранена в Студии": "Track saved to the Studio",
+ "дорожка, сохранённая из мультитрека": "track saved from the multitrack",
+ "загруженный трек": "uploaded track",
+ "Кусок · ": "Clip · "
 }
