@@ -219,9 +219,13 @@ function drawOutChoice() {
   select.value = outMode();
 }
 
-function saved() {
-  try { return JSON.parse(localStorage.getItem(STORE) || '{}'); } catch (error) { return {}; }
+function saved(store = STORE) {
+  try { return JSON.parse(localStorage.getItem(store) || '{}'); } catch (error) { return {}; }
 }
+// Раскладка исходной версии (без ?v=): из неё сдвинутая версия берёт свои
+// дорожки и дорожки из Студии при первом открытии
+const BASE_STORE = `naslux.mix.${jobId}.${params.get('file') || ''}`;
+const ownLaneKey = (key) => /^(extra_|link:|lane:|local:)/.test(String(key || ''));
 
 // Раскладка: дорожки с кусками, по ключам файлов (не по названиям -- их
 // можно менять). Куски из ещё не сохранённых на сервере файлов не пишем.
@@ -533,8 +537,10 @@ async function init() {
       : [{ name: version.label === 'Оригинал' ? 'Трек целиком' : version.label, url: version.url, orig: version.origLabel || '' }];
   partUrls = new Set(list.map((item) => item.url));
   // Свои дорожки (репетиция, подложка) хранятся при треке. В сдвинутой
-  // версии их нет: они в исходной тональности и темпе.
-  if (!shifted) {
+  // версии -- тоже (14.12: «изменил тональность, мультитрек перезагрузился,
+  // и один трек пропал»): они в своей тональности -- сдвигаются каждая
+  // через ♯♭ у дорожки.
+  {
     const taken = new Set(list.map((item) => item.name));
     (job.extras || []).forEach((x) => { if (x.pitchOf) pitchInfo.set(x.url, { of: x.pitchOf, st: x.semitones || 0 }); });
     (job.extras || []).filter((x) => x.for === (params.get('file') || '')).forEach((x) => {
@@ -547,8 +553,9 @@ async function init() {
   }
   // Дорожки, добавленные кнопкой «Дорожки из Студии» (10.12): их файлы -- в
   // других разделениях, грузим вместе с остальными
-  if (!shifted) {
-    const remembered = saved().linked;
+  {
+    const mine = saved();
+    const remembered = shifted && !Object.keys(mine).length ? saved(BASE_STORE).linked : mine.linked;
     linked = Array.isArray(remembered) ? remembered.filter((x) => x && typeof x.url === 'string'
       && /^\/api\/studio\/file\//.test(x.url) && !list.some((item) => item.url === x.url)) : [];
     linked.forEach((x) => list.push({ name: String(x.name || 'Дорожка').slice(0, 60), url: x.url, key: linkKey(x.url) }));
@@ -595,7 +602,16 @@ async function loadTracks(list) {
   // эффекты, монтаж) приехала с ним; своя, если уже есть, -- главнее
   const own = saved();
   const giftKey = STORE.slice(`naslux.mix.${jobId}.`.length);
-  const memory = Object.keys(own).length ? own : ((job.giftLayout || {})[giftKey] || {});
+  let memory = Object.keys(own).length ? own : ((job.giftLayout || {})[giftKey] || {});
+  if (shifted && !Object.keys(own).length) {
+    // сдвинутая версия открыта впервые: свои дорожки -- с нарезкой из
+    // исходной версии, партии трека -- новые, целиком
+    const base = saved(BASE_STORE);
+    if (Array.isArray(base.lanes)) {
+      memory = { ...base, lanes: base.lanes.filter((l) => ownLaneKey(l.key) || l.custom)
+        .map((l) => ({ ...l, clips: (l.clips || []).filter((c) => ownLaneKey(c.src)) })), order: undefined, seeded: true };
+    }
+  }
   metroOn = Boolean(memory.metro);
   countIn = Boolean(memory.countIn);
   if (memory.metroVol) $('metroVol').value = memory.metroVol;
@@ -663,6 +679,11 @@ async function loadTracks(list) {
     const rank = (memory.order || []).indexOf(item.key);
     if (rank >= 0 && rank < tracks.length) tracks.splice(rank, 0, lane); else tracks.push(lane);
   });
+  // свои дорожки из исходной версии -- под партиями трека, как там
+  if (memory.seeded) {
+    const mine = tracks.filter((t) => ownLaneKey(t.key) || t.custom);
+    tracks.splice(0, tracks.length, ...tracks.filter((t) => !mine.includes(t)), ...mine);
+  }
   if (!tracks.length) {
     note('Нет интернета, а этот трек ещё не сохранён на устройстве. Откройте его один раз при интернете — '
       + 'дальше он будет работать и без сети.');
@@ -1235,6 +1256,14 @@ function askShift() {
         .filter(Boolean).join(' · ');
       $('shiftNow').innerHTML = now ? `Оригинал: <b>${esc(now)}</b>${tone || rate !== 100
         ? ` → станет: <b class="st-key">${esc(next)}</b>` : ''}` : '';
+      // свои дорожки и дорожки из Студии этот сдвиг не трогает (14.12)
+      const own = tracks.filter((t) => t.clips.some((c) => !partUrls.has(c.src.url) && !partUrls.has(originOf(c.src).of)));
+      if (own.length) {
+        $('shiftNow').innerHTML += `<br><small class="muted">Сдвинутся партии трека. Ваши дорожки (${own.length}: `
+          + `<span data-noi18n>${own.slice(0, 3).map((t) => esc(t.name)).join(', ')}${own.length > 3 ? '…' : ''}</span>) `
+          + `останутся как есть — их тональность меняется у каждой: меню дорожки → «♯♭ Тональность этой дорожки»`
+          + `${rate !== 100 ? '. Темп у них не изменится — с новым темпом они разойдутся' : ''}.</small>`;
+      }
       $('shiftOk').disabled = tone === 0 && rate === 100;
     };
     $('shiftTone').value = shifted ? shifted.shift.semitones || 0 : 0;
