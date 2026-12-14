@@ -1140,7 +1140,7 @@ header.top > nav.topnav {
 .mx-name b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
 .mx-name em { font-style: normal; font-size: 11px; color: var(--accent); border: 1px solid rgba(217,154,78,.5);
   border-radius: 999px; padding: 0 6px; }
-.mx-btns { display: flex; align-items: center; gap: 6px; }
+.mx-btns { display: flex; align-items: center; gap: 5px; }
 .mx-ms {
   padding: 0; line-height: 1; width: 30px; height: 28px; border-radius: 7px; border: 1px solid var(--border); background: var(--panel-hi);
   color: var(--muted); font-weight: 700; font-size: 12px; cursor: pointer; display: inline-grid; place-items: center;
@@ -1148,7 +1148,9 @@ header.top > nav.topnav {
 }
 .mx-ms[aria-pressed="true"] { background: #c0563f; border-color: #c0563f; color: #fff; }
 .mx-ms.solo[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #15161c; }
-.mx-vol { flex: 1 1 auto; min-width: 72px; accent-color: var(--accent); }
+.mx-ms.arm { color: #e0645a; font-size: 13px; }
+.mx-ms.arm[aria-pressed="true"] { background: #d9443a; border-color: #d9443a; color: #fff; }
+.mx-vol { flex: 1 1 auto; min-width: 40px; width: 40px; accent-color: var(--accent); }
 .mx-lane { position: relative; min-width: 0; }
 .mx-lane canvas { display: block; width: 100%; height: 100%; min-height: var(--track-h, 64px); cursor: pointer; touch-action: pan-y; }
 .mx-overview-row .mx-lane canvas { height: 26px; min-height: 26px; cursor: pointer; touch-action: none; }

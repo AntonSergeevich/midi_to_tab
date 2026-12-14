@@ -2349,5 +2349,9 @@
  "✎ голос": "✎ voice",
  "Записать голос заново или удалить его": "Re-record or delete your voice",
  "создать, записать заново или удалить": "create, re-record or delete",
- "Голос для песен «Моим голосом»:": "The voice for “My voice” songs:"
+ "Голос для песен «Моим голосом»:": "The voice for “My voice” songs:",
+ "Записывать на эту дорожку": "Record onto this track",
+ "Готовность к записи": "Record arm",
+ "Остановите запись, потом выбирайте дорожки": "Stop recording first, then choose tracks",
+ "Ни одна дорожка не отмечена — запись ляжет на новую дорожку «Голос»": "No track is armed — the take will go to a new “Voice” track"
 }

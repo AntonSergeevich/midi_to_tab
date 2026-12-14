@@ -232,6 +232,7 @@ const ownLaneKey = (key) => /^(extra_|link:|lane:|local:)/.test(String(key || ''
 function layout() {
   return tracks.map((t) => ({
     key: t.key, name: t.name, custom: Boolean(t.custom), mute: t.mute, solo: t.solo, vol: t.vol, fx: t.fx || '',
+    ...(t.armed ? { armed: true } : {}),
     effects: window.laneFx.clean(t.effects),
     clips: t.clips.filter((c) => !c.src.local).map((c) => ({ src: c.src.key, offset: c.offset,
       trimStart: c.trimStart, trimEnd: c.trimEnd })),
@@ -654,7 +655,7 @@ async function loadTracks(list) {
       if (!item && !l.custom && !(l.clips || []).length) return;
       const lane = makeLane(item && !l.custom ? item.name : (l.name || 'Дорожка'),
         { ...(item ? origin(item) : { key: l.key }), custom: Boolean(l.custom) && !item,
-          mute: Boolean(l.mute), solo: Boolean(l.solo), vol: l.vol ?? 100, fx: FX[l.fx] ? l.fx : '',
+          mute: Boolean(l.mute), solo: Boolean(l.solo), armed: Boolean(l.armed), vol: l.vol ?? 100, fx: FX[l.fx] ? l.fx : '',
           effects: window.laneFx.clean(l.effects) });
       lane.clips = (l.clips || []).filter((c) => files.has(c.src)).map((c) => makeClip(files.get(c.src), c));
       if (lane.clips.length || lane.custom || item) tracks.push(lane);
@@ -1564,19 +1565,21 @@ function render() {
         <div class="mx-name" data-grab="${i}" title="Перетащите выше или ниже, чтобы поменять порядок">
           <span class="mx-grip" data-grip="${i}" aria-hidden="true">⠿</span><i style="background:${t.color}"></i><b data-noi18n data-label="${i}" title="${esc(t.name)} — нажмите, чтобы переименовать">${esc((window.__tExact || String)(t.name))}</b>${t.clips.length > 1 ? `<small class="mx-part" title="Кусков на дорожке">${t.clips.length}</small>` : ''}
           <button type="button" class="mx-rename" data-label="${i}" title="Название дорожки" aria-label="Название дорожки">${ICON.pencil}</button>
-          ${rec && rec.lane === t ? '<em class="mx-recmark">● запись</em>'
+          ${rec && rec.lanes.includes(t) ? '<em class="mx-recmark">● запись</em>'
     : t.uploading ? '<em title="Сохраняем при треке…">загрузка…</em>'
     : t.extra ? '<em class="mx-own" title="Ваша дорожка — хранится при этом треке">своя</em>' : ''}
           <span class="mx-state" data-state="${i}"></span>
           <button type="button" class="mx-ms mx-reveal" data-reveal="${i}" title="Громкость, M, S, FX"
             aria-label="Показать регуляторы дорожек" aria-expanded="${mixerOpen}">${ICON.sliders}</button>
           <button type="button" class="mx-ms mx-headms" data-mute="${i}" aria-pressed="${t.mute}" title="Заглушить">M</button>
-          <button type="button" class="mx-ms solo mx-headms" data-solo="${i}" aria-pressed="${t.solo}" title="Только эта (соло)">S</button></div>
+          <button type="button" class="mx-ms solo mx-headms" data-solo="${i}" aria-pressed="${t.solo}" title="Только эта (соло)">S</button>
+          <button type="button" class="mx-ms arm mx-headms" data-arm="${i}" aria-pressed="${Boolean(t.armed)}" title="Записывать на эту дорожку" aria-label="Готовность к записи">●</button></div>
         <div class="mx-btns">
           <button type="button" class="mx-ms mx-hide" data-reveal="${i}" title="Спрятать регуляторы"
             aria-label="Спрятать регуляторы">‹</button>
           <button type="button" class="mx-ms" data-mute="${i}" aria-pressed="${t.mute}" title="Заглушить">M</button>
           <button type="button" class="mx-ms solo" data-solo="${i}" aria-pressed="${t.solo}" title="Только эта (соло)">S</button>
+          <button type="button" class="mx-ms arm" data-arm="${i}" aria-pressed="${Boolean(t.armed)}" title="Записывать на эту дорожку" aria-label="Готовность к записи">●</button>
           <input type="range" class="mx-vol" data-vol="${i}" min="0" max="150" value="${t.vol}"
             aria-label="Громкость: ${esc(t.name)}" title="Громкость: ${t.vol}%">
           <button type="button" class="mx-ms mx-fxbtn" data-fx="${i}" aria-pressed="${Boolean(t.fx || (t.effects || []).some((e) => e.on))}"
@@ -1586,7 +1589,7 @@ function render() {
         </div>
       </div>
       <div class="mx-lane" data-drop="${i}"><canvas class="mx-wave" data-wave="${i}" height="64"></canvas>
-        ${t.clips.length || (rec && rec.lane === t) ? '' : `<span class="mx-empty"><button type="button" data-loadfile="${i}">⤒ Загрузить файл</button>
+        ${t.clips.length || (rec && rec.lanes.includes(t)) ? '' : `<span class="mx-empty"><button type="button" data-loadfile="${i}">⤒ Загрузить файл</button>
           <em>или перетащите сюда файл, кусок с другой дорожки, вставьте скопированное (Ctrl+V)</em></span>`}</div>
     </div>`).join('');
   applyGains();
@@ -1783,6 +1786,7 @@ function paintState() {
   // компьютера): нажатие одной -- видно на обеих
   document.querySelectorAll('[data-mute]').forEach((b) => b.setAttribute('aria-pressed', String(Boolean((tracks[b.dataset.mute] || {}).mute))));
   document.querySelectorAll('[data-solo]').forEach((b) => b.setAttribute('aria-pressed', String(Boolean((tracks[b.dataset.solo] || {}).solo))));
+  document.querySelectorAll('[data-arm]').forEach((b) => b.setAttribute('aria-pressed', String(Boolean((tracks[b.dataset.arm] || {}).armed))));
 }
 
 // Пульт дорожек на телефоне: громкость, FX, «⋯» -- выезжают слева сразу у
@@ -1918,7 +1922,7 @@ function drawTrack(t, i) {
     }
   });
   marks();                                    // поверх волны -- видно, что именно выделено
-  if (rec && rec.lane === t && rec.startTime !== undefined) drawTake(g, x, h, dpr);
+  if (rec && rec.lanes.includes(t) && rec.startTime !== undefined) drawTake(g, x, h, dpr);
 }
 
 // Идущий дубль: красная полоса от начала записи до курсора и живая волна
@@ -2265,8 +2269,7 @@ setInterval(() => {
   if (playing) movePlayhead();
   if (!$('karaoke').hidden) window.Karaoke.update($('karaoke'), position());
   if (rec) {
-    const i = tracks.indexOf(rec.lane);
-    if (i >= 0) drawTrack(rec.lane, i);
+    rec.lanes.forEach((lane) => { const i = tracks.indexOf(lane); if (i >= 0) drawTrack(lane, i); });
     $('recTime').textContent = clock(Math.max(0, position() - rec.from));
   }
   if (micMeter) micMeter();
@@ -2700,6 +2703,17 @@ document.addEventListener('click', (e) => {
   const remove = e.target.closest('[data-remove]');
   if (mute) { const t = tracks[mute.dataset.mute]; t.mute = !t.mute; haptic('tick'); }
   if (solo) { const t = tracks[solo.dataset.solo]; t.solo = !t.solo; haptic('tick'); }
+  // ● -- готовность к записи (14.12, как в Reaper): «Запись» пишет только на
+  // отмеченные дорожки, одну или несколько; во время записи не переключается
+  const arm = e.target.closest('[data-arm]');
+  if (arm) {
+    if (rec) { toast('Остановите запись, потом выбирайте дорожки'); return; }
+    const t = tracks[arm.dataset.arm];
+    t.armed = !t.armed;
+    haptic('tick');
+    toast(t.armed ? `«${t.name}» — готова к записи. «Запись» пишет на дорожки с ●`
+      : tracks.some((x) => x.armed) ? `«${t.name}» — без записи` : 'Ни одна дорожка не отмечена — запись ляжет на новую дорожку «Голос»', 3500);
+  }
   const loadFile = e.target.closest('[data-loadfile]');
   if (loadFile) {
     choose(Number(loadFile.dataset.loadfile), null);
@@ -3267,16 +3281,27 @@ async function startRecording() {
   try { stream = await openMic(prefs.mic || ''); } catch (error) { toast(micError(error), 9000); return; }
   setRecPrefs({ ready: true });
   remember();
-  // дубль -- на выбранную пустую дорожку, иначе на новую: «Голос», «Голос 2»…
-  let index = tracks[selected] && !tracks[selected].clips.length && !tracks[selected].uploading ? selected : -1;
-  if (index < 0) {
-    tracks.push(makeLane(nameFree('Голос'), { custom: true }));
-    index = tracks.length - 1;
+  // Дубль -- на дорожки с ● (готовность к записи, как в Reaper; 14.12:
+  // «начал писать ещё -- мультитрек создал ещё дорожку»). Не отмечено ни
+  // одной -- на выбранную пустую или на новую «Голос»; она сразу с ●, и
+  // следующий дубль ляжет туда же.
+  let lanes = tracks.filter((t) => t.armed && !t.uploading);
+  if (!lanes.length) {
+    let index = tracks[selected] && !tracks[selected].clips.length && !tracks[selected].uploading ? selected : -1;
+    if (index < 0) {
+      tracks.push(makeLane(nameFree('Голос'), { custom: true }));
+      index = tracks.length - 1;
+    }
+    tracks[index].armed = true;
+    lanes = [tracks[index]];
   }
-  const lane = tracks[index];
-  if (lane.custom && /^Дорожка \d+$/.test(lane.name)) { lane.name = nameFree('Голос'); lane.color = colorOf(lane.name); }
-  if (!lane.fx) { lane.fx = FX[prefs.fx] ? prefs.fx : prefs.fx === '' ? '' : 'clean'; route(lane); }
-  selected = index;
+  const lane = lanes[0];
+  lanes.forEach((l) => {
+    if (l.custom && /^Дорожка \d+$/.test(l.name)) { l.name = nameFree('Голос'); l.color = colorOf(l.name); }
+    // обработка голоса -- только своим дорожкам (не партиям трека)
+    if (!l.fx && (l.custom || l.extra || !l.clips.length)) { l.fx = FX[prefs.fx] ? prefs.fx : prefs.fx === '' ? '' : 'clean'; route(l); }
+  });
+  selected = tracks.indexOf(lane);
   pick = null;
   picks = new Set();
   const chunks = [];
@@ -3298,7 +3323,7 @@ async function startRecording() {
   const latency = (ctx.outputLatency || ctx.baseLatency || 0) + (Number(settings.latency) || 0)
     + (Number(prefs.shift) || 0) / 1000;
   const from = pos >= duration - 0.05 ? 0 : pos;
-  rec = { lane, chunks, peaks, source, node, sink, from, latency };
+  rec = { lane, lanes, chunks, peaks, source, node, sink, from, latency };
   haptic('medium');
   render();
   const plan = countIn ? countPlan(from) : null;
@@ -3329,7 +3354,8 @@ async function stopRecording() {
   if ($('recSheet').hidden) closeMic();
   const sr = ctx.sampleRate;
   const n = Math.round((until - r.from) * sr);
-  const index = tracks.indexOf(r.lane);
+  const targets = r.lanes.filter((l) => tracks.includes(l));
+  const index = tracks.indexOf(targets[0]);
   if (index < 0) { render(); return; }
   if (n < sr * 0.3) {
     render();
@@ -3354,27 +3380,41 @@ async function stopRecording() {
   const buffer = ctx.createBuffer(1, n, sr);
   buffer.copyToChannel(data, 0);
   const src = addSource(`local:${Date.now().toString(36)}`, '', r.lane.name, buffer, '', true);
-  r.lane.clips.push(makeClip(src, { offset: r.from }));
-  r.lane.clips.sort((x, y) => clipStart(x) - clipStart(y));
+  // дубль ложится поверх: то, что было на дорожке в это время, вырезается
+  // (как перезапись в Reaper); Ctrl+Z вернёт как было
+  const end = r.from + n / sr;
+  targets.forEach((lane) => {
+    lane.clips = lane.clips.flatMap((c) => {
+      const a = clipStart(c);
+      const b = clipEnd(c);
+      if (b <= r.from + 0.01 || a >= end - 0.01) return [c];
+      const keep = [];
+      if (a < r.from - 0.05) keep.push({ ...c, trimEnd: r.from - c.offset });
+      if (b > end + 0.05) keep.push({ ...c, trimStart: end - c.offset });
+      return keep;
+    });
+    lane.clips.push(makeClip(src, { offset: r.from }));
+    lane.clips.sort((x, y) => clipStart(x) - clipStart(y));
+  });
   selected = index;
-  pick = r.lane.clips.find((c) => c.src === src);
+  pick = targets[0].clips.find((c) => c.src === src);
   picks = new Set(pick ? [pick] : []);
   updateDuration();
   pos = r.from;
-  r.lane.uploading = true;
+  targets.forEach((lane) => { lane.uploading = true; });
   render();
   movePlayhead();
   toast(loud > 0.98 ? 'Дубль записан, но местами перегруз — отодвиньтесь от микрофона или убавьте его громкость'
     : 'Дубль записан — пробел, чтобы послушать. Сохраняем при треке…', 6000);
   const file = new File([wav(buffer)], `${r.lane.name}.wav`, { type: 'audio/wav' });
   if (await keepOnServer(r.lane, src, file)) {
-    if (r.lane.custom && r.lane.clips.length === 1) {
-      Object.assign(r.lane, { key: src.key, url: src.url, extra: src.extra, custom: false });
-    }
+    // пустая своя дорожка с первым дублем -- теперь дорожка этого файла
+    const first = targets.find((lane) => lane.custom && lane.clips.length === 1);
+    if (first) Object.assign(first, { key: src.key, url: src.url, extra: src.extra, custom: false });
     toast('Дубль сохранён при треке — будет здесь и на любом устройстве');
     haptic('success');
   }
-  r.lane.uploading = false;
+  targets.forEach((lane) => { lane.uploading = false; });
   render();
   save();
 }
