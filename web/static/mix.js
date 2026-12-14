@@ -434,9 +434,15 @@ function undo() {
   const bar = document.querySelector('.mx-transport');
   const more = $('toolsMore');
   if (!bar || !more || !('IntersectionObserver' in window)) return;
+  // Метка -- ПОД панелью (владелец, 14.12: «появляется чёрное окно выше»):
+  // раньше она стояла над панелью, и закреплённая строка появлялась, едва
+  // панель начинала уходить вверх, -- а её место в странице (заглушка)
+  // оставалось пустым чёрным окном, пока не прокрутишь всю её высоту.
+  // Теперь строка появляется, когда панель целиком ушла под неё.
   const mark = document.createElement('div');
   mark.className = 'mx-transport-mark';
-  bar.before(mark);
+  bar.after(mark);
+  const COMPACT_H = 64;                 // высота закреплённой строки с запасом
   const hold = document.createElement('div');
   hold.className = 'mx-transport-hold';
   let compact = false;
@@ -449,22 +455,26 @@ function undo() {
     if (on === compact) return;
     compact = on;
     if (on) {
+      // Порядок важен (рывок, 14.12): мерим, СРАЗУ выводим панель из
+      // страницы и только потом ставим заглушку. Иначе place() читал
+      // разметку, где в странице и панель, и заглушка, -- браузер принимал
+      // это за сдвиг и прокручивал на высоту панели (~400 px вниз)
       hold.style.height = `${bar.offsetHeight}px`;
       hold.style.marginBottom = getComputedStyle(bar).marginBottom;
+      bar.classList.add('mx-compact');
       bar.before(hold);
       place();
     } else {
+      bar.classList.remove('mx-compact', 'mx-open');
       hold.remove();
       bar.style.left = '';
       bar.style.width = '';
-      bar.classList.remove('mx-open');
       more.setAttribute('aria-expanded', 'false');
     }
-    bar.classList.toggle('mx-compact', on);
   };
   new IntersectionObserver(([entry]) => {
-    set(narrow() && !entry.isIntersecting && entry.boundingClientRect.top < 0);
-  }).observe(mark);
+    set(narrow() && !entry.isIntersecting && entry.boundingClientRect.top < COMPACT_H);
+  }, { rootMargin: `-${COMPACT_H}px 0px 0px 0px` }).observe(mark);
   addEventListener('resize', () => { if (compact) { if (narrow()) place(); else set(false); } });
   more.addEventListener('click', () => {
     const open = !bar.classList.contains('mx-open');
