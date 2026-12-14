@@ -36,7 +36,7 @@
       <span id="chordNextBox" hidden><small>дальше</small><i id="chordNext"></i></span>
     </div>
     <div class="mx-facts">
-      <div class="mx-fact"><small>Тональность</small><b id="factKey">—</b></div>
+      <div class="mx-fact"><small id="factKeyLabel">Тональность</small><b id="factKey">—</b></div>
       <button type="button" class="mx-fact mx-fact-btn" id="tempoBtn" title="Темп определился неверно? Поправьте">
         <small>Темп <span aria-hidden="true">✎</span></small><b id="factBpm">—</b></button>
     </div>
@@ -245,7 +245,7 @@
         <span class="mx-rulermode" role="group" aria-label="Что показать на линейке">
           <button type="button" data-rulermode="chords" aria-pressed="true" title="Нижняя строка линейки — аккорды">Аккорды</button>
           <button type="button" data-rulermode="time" aria-pressed="false" title="Нижняя строка линейки — время трека">Время</button>
-        </span></div>
+        </span><small class="mx-chordfrom" id="chordFrom" hidden data-noi18n></small></div>
       <div class="mx-lane"><canvas id="ruler" height="60"></canvas></div>
     </div>
     <div id="tracks"></div>

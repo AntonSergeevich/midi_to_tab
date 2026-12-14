@@ -104,6 +104,7 @@ let zoom = 1;
 let viewStart = 0;
 const viewLen = () => (duration || 1) / zoom;
 const toX = (sec, w) => ((sec - viewStart) / viewLen()) * w;
+let partUrls = new Set();  // партии и версия самого трека: у них аккорды -- общие, трека
 let linked = [];           // дорожки из других разделений Студии ({name, url}) -- помнятся в браузере
 let hidden = new Set();   // убранные дорожки (по названию) -- помнятся в браузере
 let base = null;          // набор дорожек для сдвига: {id, file ('*' -- все партии)}
@@ -530,6 +531,7 @@ async function init() {
   const list = shifted ? shifted.files.map((f) => ({ name: stems || f.origLabel ? f.label : 'Трек целиком', url: f.url, orig: f.origLabel || '' }))
     : stems ? stems.files.map((f) => ({ name: f.label, url: f.url, orig: f.origLabel || '' }))
       : [{ name: version.label === 'Оригинал' ? 'Трек целиком' : version.label, url: version.url, orig: version.origLabel || '' }];
+  partUrls = new Set(list.map((item) => item.url));
   // Свои дорожки (репетиция, подложка) хранятся при треке. В сдвинутой
   // версии их нет: они в исходной тональности и темпе.
   if (!shifted) {
@@ -1114,7 +1116,7 @@ async function loadAnalysis(owner, name) {
       if (answer.error) { $('factKey').textContent = '—'; return; }
       analysis = shifted ? shiftAnalysis(answer, shifted.shift) : answer;
       answer = analysis;
-      $('factKey').textContent = answer.key || '—';
+      showKey();
       $('factBpm').textContent = answer.bpm ? `${answer.bpm} BPM` : '—';
       $('tempoBtn').classList.toggle('fixed', Boolean(answer.fixed));
       beats = answer.beats && answer.beats.length ? answer.beats : gridBeats(answer.bpm);
@@ -1943,7 +1945,7 @@ function drawRuler() {
       const label = step < 1 ? preciseClock(t).replace(/0$/, '') : clock(t);
       g.fillText(label, px + 3 * dpr, h * 0.78);
     }
-  } else ((analysis && analysis.chords) || []).forEach(([a, b, name], k) => {
+  } else shownChords().forEach(([a, b, name], k) => {
     g.fillStyle = k % 2 ? 'rgba(255,255,255,.05)' : 'rgba(255,255,255,.09)';
     if (x(b) < 0 || x(a) > w) return;
     g.fillRect(x(a), h * 0.5, x(b) - x(a) - dpr, h * 0.5);
@@ -1971,6 +1973,7 @@ function drawRuler() {
 }
 
 function redraw() {
+  followChords();
   drawOverview();
   drawRuler();
   tracks.forEach(drawTrack);
@@ -1987,9 +1990,76 @@ function setZoom(next, around) {
   redraw();
 }
 
+// Аккорды на линейке -- чьи (владелец, 14.12: «аккорды сверху не меняются
+// при переходе на новую дорожку; если это партии -- не надо, нужны общие
+// аккорды трека, а если подгружен полноценный трек -- хотелось бы»).
+// Выбрана дорожка-целый трек (из другого трека, загруженная; не партия этого
+// трека и не голос) -- её аккорды и тональность, на местах её кусков (сдвиг
+// по ленте, обрезка, ♯♭ дорожки учтены). Сетка тактов и темп -- трека.
+let chordSource = null;            // {lane, chords, key} -- или null: аккорды трека
+const laneAnalysis = new Map();    // ссылка исходника -> разбор (или 'pending')
+function songLane(t) {
+  return Boolean(t && t.clips.length && roleOf(t) !== 'voice'
+    && t.clips.every((c) => c.src.url && !c.src.local && !partUrls.has(originOf(c.src).of)));
+}
+function laneAnalysisOf(url) {
+  if (laneAnalysis.has(url)) return laneAnalysis.get(url);
+  laneAnalysis.set(url, 'pending');
+  const m = /^\/api\/studio\/file\/([^/]+)\/([^/?]+)/.exec(url);
+  (async () => {
+    for (let tries = 0; m && tries < 40; tries++) {
+      const answer = await fetch(`/api/studio/${m[1]}/analysis?file=${encodeURIComponent(decodeURIComponent(m[2]))}`)
+        .then((r) => (r.ok ? r.json() : { error: 1 })).catch(() => ({ error: 1 }));
+      if (!answer.pending) { laneAnalysis.set(url, answer.error ? null : answer); redraw(); return; }
+      await new Promise((r) => setTimeout(r, 2500));
+    }
+    laneAnalysis.set(url, null);
+  })();
+  return 'pending';
+}
+function followChords() {
+  const t = tracks[selected];
+  let next = null;
+  if (songLane(t)) {
+    const chords = [];
+    let key = '';
+    let waiting = false;
+    let longest = 0;
+    t.clips.forEach((c) => {
+      const { of, st } = originOf(c.src);
+      const a = laneAnalysisOf(of);
+      if (a === 'pending') { waiting = true; return; }
+      if (!a) return;
+      if (c.trimEnd - c.trimStart > longest) { longest = c.trimEnd - c.trimStart; key = transpose(a.key, st) || ''; }
+      (a.chords || []).forEach(([x, y, n]) => {
+        const from = Math.max(x, c.trimStart);
+        const to = Math.min(y, c.trimEnd);
+        if (to - from > 0.05) chords.push([c.offset + from, c.offset + to, transpose(n, st)]);
+      });
+    });
+    chords.sort((p, q) => p[0] - q[0]);
+    next = { lane: t, chords, key: key || (waiting ? '…' : '—'), waiting };
+  }
+  const was = chordSource;
+  chordSource = next;
+  if (!was !== !next || (was && next && (was.lane !== next.lane || was.key !== next.key))) showKey();
+}
+function shownChords() {
+  return chordSource ? chordSource.chords : (analysis && analysis.chords) || [];
+}
+function showKey() {
+  $('factKey').textContent = chordSource ? chordSource.key : (analysis && analysis.key) || '—';
+  $('factKeyLabel').textContent = chordSource ? 'Тональность дорожки' : 'Тональность';
+  $('chordFrom').hidden = !chordSource;
+  if (chordSource) {
+    $('chordFrom').textContent = `аккорды: ${chordSource.lane.name}`;
+    $('chordFrom').title = 'Аккорды и тональность выбранной дорожки — это отдельный трек. Выберите партию этого трека — будут общие аккорды';
+  }
+}
+
 // Крупно, как в Chord AI: что играть сейчас и что дальше
 function chordNow() {
-  const list = (analysis && analysis.chords) || [];
+  const list = shownChords();
   const now = position();
   const k = list.findIndex(([a, b]) => now >= a && now < b);
   const cur = k >= 0 ? list[k] : null;

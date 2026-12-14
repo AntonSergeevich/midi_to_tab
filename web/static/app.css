@@ -2508,3 +2508,5 @@ body.st-noselect, body.st-noselect * { cursor: grabbing !important; -webkit-user
   color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; }
 .st-reset:not(:disabled):hover { color: var(--accent); border-color: var(--accent); }
 .st-reset:disabled { opacity: .45; cursor: default; }
+/* чьи аккорды на линейке: выбранной дорожки-трека (14.12) */
+.mx-chordfrom { display: block; margin-top: 4px; font-size: 11px; color: var(--accent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
