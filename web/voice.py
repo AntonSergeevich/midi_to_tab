@@ -116,6 +116,7 @@ def _short(state: dict) -> str:
 def check_sample(user_id: str, link: str, seconds: float) -> None:
     """Шаг 1 в фоне: образец -> фраза для чтения вслух."""
     end = round(min(seconds, SAMPLE_MAX), 1)
+    rid = ""
     try:
         rid = genapi.start(genapi.SUNO, {"model": genapi.SUNO_MODEL, "task": "voice_validate",
                                          "translate_input": False, "upload_url": link,
@@ -124,11 +125,12 @@ def check_sample(user_id: str, link: str, seconds: float) -> None:
         phrase, task_id = _found(state, "validate_info", "phrase"), _found(state, "task_id")
         if not phrase or not task_id:
             raise RuntimeError(f"нейросеть не дала фразу: {_short(state)[:300]}")
-        save(user_id, {"stage": "phrase", "phrase": phrase, "task_id": task_id,
+        save(user_id, {"stage": "phrase", "phrase": phrase, "task_id": task_id, "validate_rid": rid,
                        "cost": state.get("cost"), "raw_validate": _short(state)})
     except Exception as error:  # noqa: BLE001 -- любую ошибку показываем человеку
         print(f"Свой голос: образец не принят -- {error}", flush=True)
-        save(user_id, {"stage": "error", "step": "sample", "error": genapi.neutral(str(error))[:300]})
+        save(user_id, {"stage": "error", "step": "sample", "error": genapi.neutral(str(error))[:300],
+                       **({"validate_rid": rid} if rid else {})})
     finally:
         drop(user_id, "sample.mp3")
 
@@ -137,6 +139,7 @@ def create_voice(user_id: str, link: str, on_ready=None) -> None:
     """Шаг 2 в фоне: запись фразы -> voiceId. on_ready(user_id) -- списать
     плату: платят за готовый голос, не за попытку."""
     before = load(user_id)
+    rid = ""
     try:
         # voice_name обязателен (07.12: «GenAPI ответил 422: Поле voice_name
         # обязательно»); имя видно только у провайдера -- без почты и имени
@@ -149,7 +152,10 @@ def create_voice(user_id: str, link: str, on_ready=None) -> None:
         if not made:
             raise RuntimeError(f"нейросеть не прислала голос: {_short(state)[:300]}")
         paid = on_ready(user_id) if on_ready else None
+        # номера запросов -- для поддержки GenAPI (14.12: оператор просил
+        # ID voice_validate и voice_create, а мы их не хранили)
         save(user_id, {"stage": "ready", "voice_id": made, "phrase": before.get("phrase", ""),
+                       "validate_rid": before.get("validate_rid", ""), "create_rid": rid,
                        "cost": state.get("cost"), "raw_create": _short(state), "created": time.time(),
                        **({"paid": paid} if paid else {})})
     except Exception as error:  # noqa: BLE001
@@ -158,6 +164,7 @@ def create_voice(user_id: str, link: str, on_ready=None) -> None:
         # проверку или уже была использована (проверка одноразовая)»): после
         # неудачной фразы та же фраза уже не пройдёт -- назад к образцу
         save(user_id, {"stage": "error", "step": "sample",
+                       "validate_rid": before.get("validate_rid", ""), **({"create_rid": rid} if rid else {}),
                        "error": genapi.neutral(str(error))[:300] + ". Запишите образец ещё раз — фраза будет новая"})
     finally:
         drop(user_id, "phrase.mp3")
@@ -195,5 +202,6 @@ def run_later(target, *args) -> None:
 
 def public(state: dict) -> dict:
     """Что показать на странице (без сырых ответов)."""
-    return {k: state.get(k) for k in ("stage", "phrase", "error", "step", "updated")
+    return {k: state.get(k) for k in ("stage", "phrase", "error", "step", "updated",
+                                      "created", "voice_id", "validate_rid", "create_rid")
             if state.get(k) not in (None, "")} | {"ready": state.get("stage") == "ready"}

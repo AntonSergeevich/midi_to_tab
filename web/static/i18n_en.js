@@ -438,6 +438,7 @@ window.NASLUX_EN = {
 "Дилей (эхо)": "Delay (echo)",
 "Длина": "Length",
 "Для дуэта партии можно расписать кнопками «♂ Он / ♀ Она /": "For a duet you can assign parts with the “♂ He / ♀ She /",
+"Для службы поддержки": "For support",
 "До 12 дорожек (вокал, гитара, бас, барабаны, клавиши, струнные, синтезаторы, духовые…)": "Up to 12 stems (vocals, guitar, bass, drums, keys, strings, synths, brass…)",
 "До 12 дорожек + MIDI": "Up to 12 stems + MIDI",
 "До 12 партий и MIDI каждой": "Up to 12 stems and MIDI for each",

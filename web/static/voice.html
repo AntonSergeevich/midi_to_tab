@@ -94,6 +94,7 @@
     </section>
 
     <p class="vc-row"><button type="button" class="vc-btn btn-ghost" id="vcReset" hidden>Удалить мой голос</button></p>
+    <details id="vcIds" hidden><summary class="muted">Для службы поддержки</summary><p class="muted" id="vcIdsText" data-noi18n></p></details>
   </main>
 </div>
 <script>
@@ -116,6 +117,12 @@
     show('vcReady', state.allowed && st === 'ready');
     show('vcReset', state.allowed && st !== 'none');
     $('vcPhraseText').textContent = state.phrase || '';
+    // номера запросов у провайдера -- если поддержка нейросети спросит
+    const ids = [state.created && `голос создан: ${new Date(state.created * 1000).toLocaleString('ru-RU')}`,
+      state.voice_id && `voice id: ${state.voice_id}`, state.validate_rid && `voice_validate: ${state.validate_rid}`,
+      state.create_rid && `voice_create: ${state.create_rid}`].filter(Boolean);
+    show('vcIds', ids.length > 0);
+    $('vcIdsText').textContent = ids.join(' · ');
     const busy = st === 'checking' || st === 'creating';
     ['vcSampleRec', 'vcSampleFile', 'vcPhraseRec', 'vcPhraseFile'].forEach((id) => { $(id).disabled = busy; });
     if (st === 'checking') say('Слушаем образец… около полуминуты');
