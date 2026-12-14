@@ -1289,6 +1289,41 @@ function metroKeeps(k) {
   return true;
 }
 
+// Такт отсчёта (владелец, 14.12: «такт начинается неровно, доли не
+// совпадают -- сделать раз два три четыре, и песня начинается ровно в такт»).
+// Раньше четыре щелчка шли от нажатия, а музыка -- с курсора, который почти
+// всегда стоит между долями: пятый щелчок не попадал на долю песни. Теперь
+// щелчки -- на продолжении сетки долей песни назад от первой доли после
+// курсора, с её же шагом; «раз» -- там, где у песни сильная доля.
+// Возвращает lead -- сколько секунд ждать музыку -- и щелчки (at -- секунды
+// от начала отсчёта; музыка с позиции from звучит с секунды lead).
+function countPlan(from) {
+  const fallback = analysis && analysis.bpm ? 60 / analysis.bpm : 0;
+  const i = beats.findIndex((b) => b >= from - 0.02);
+  if (i < 0) {
+    if (!fallback) return null;
+    return { lead: 4 * fallback, clicks: [0, 1, 2, 3].map((k) => ({ at: k * fallback, accent: k === 0 })) };
+  }
+  const ahead = Math.min(4, beats.length - 1 - i);
+  const behind = Math.min(4, i);
+  let step = ahead > 0 ? (beats[i + ahead] - beats[i]) / ahead
+    : behind > 0 ? (beats[i] - beats[i - behind]) / behind : fallback;
+  if (!(step > 0.2 && step < 2)) step = fallback;
+  if (!step) return null;
+  const near = beatPos.slice(Math.max(0, i - 8), i + 8).filter(Number.isFinite);
+  const barLen = near.length ? Math.max(2, Math.min(7, 1 + Math.max(...near))) : 4;    // долей в такте
+  const here = Number.isFinite(beatPos[i]) ? beatPos[i] : 0;
+  const gap = Math.max(0, beats[i] - from);       // от курсора до первой доли -- музыка уже звучит
+  const lead = Math.max(0, 4 * step - gap);
+  return {
+    lead,
+    clicks: [0, 1, 2, 3].map((k) => ({
+      at: lead + gap - (4 - k) * step,
+      accent: ((here - (4 - k)) % barLen + barLen) % barLen === 0,
+    })),
+  };
+}
+
 // Высота дорожек: Alt + колесо (Ctrl + колесо -- масштаб по времени)
 let trackHeight = 64;
 function setTrackHeight(h, persist = true) {
@@ -2073,12 +2108,12 @@ async function play() {
   if (playing) { pause(); return; }
   let from = pos >= duration - 0.05 ? 0 : pos;
   if (loop.on && (from < loop.a || from >= loop.b)) from = loop.a;
-  const interval = analysis && analysis.bpm ? 60 / analysis.bpm : 0;
-  if (countIn && interval) {
-    // Такт отсчёта: четыре щелчка, на пятый -- музыка
+  const plan = countIn ? countPlan(from) : null;
+  if (plan) {
+    // Такт отсчёта: четыре щелчка по долям песни, на пятую долю -- музыка
     const t = ctx.currentTime + 0.1;
-    for (let k = 0; k < 4; k++) click(t + k * interval, k === 0);
-    startAt(from, 0.1 + 4 * interval);
+    plan.clicks.forEach((c) => click(t + c.at, c.accent));
+    startAt(from, 0.1 + plan.lead);
   } else startAt(from);
 }
 
@@ -3164,11 +3199,11 @@ async function startRecording() {
   rec = { lane, chunks, peaks, source, node, sink, from, latency };
   haptic('medium');
   render();
-  const interval = analysis && analysis.bpm ? 60 / analysis.bpm : 0;
-  if (countIn && interval) {
+  const plan = countIn ? countPlan(from) : null;
+  if (plan) {
     const t = ctx.currentTime + 0.15;
-    for (let k = 0; k < 4; k++) click(t + k * interval, k === 0);
-    startAt(from, 0.15 + 4 * interval);
+    plan.clicks.forEach((c) => click(t + c.at, c.accent));
+    startAt(from, 0.15 + plan.lead);
   } else startAt(from, 0.15);
   rec.startTime = startTime;
   rec.startPos = startPos;
@@ -3900,12 +3935,12 @@ async function renderMix() {
   const part = $('exportLoop').checked && loop.b > loop.a;
   const from = part ? loop.a : 0;
   const to = part ? loop.b : duration;
-  const interval = analysis && analysis.bpm ? 60 / analysis.bpm : 0;
-  const lead = $('exportCount').checked && interval ? 4 * interval : 0;    // такт отсчёта перед музыкой
+  const plan = $('exportCount').checked ? countPlan(from) : null;          // такт отсчёта перед музыкой
+  const lead = plan ? plan.lead : 0;
   const offline = mixdown(from, to, lead, rate);
-  if ($('exportMetro').checked || lead) {
+  if ($('exportMetro').checked || plan) {
     const out = window.metroSound.output(offline, $('metroVol').value);
-    for (let k = 0; lead && k < 4; k++) window.metroSound.play(offline, out, k * interval, k === 0);
+    (plan ? plan.clicks : []).forEach((c) => window.metroSound.play(offline, out, c.at, c.accent));
     if ($('exportMetro').checked) {
       beats.forEach((b, k) => {
         if (b < from - 0.001 || b >= to || !metroKeeps(k)) return;
