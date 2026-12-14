@@ -2235,6 +2235,8 @@ html, body { overflow-x: hidden; }
 .st-parts-set + .st-parts-set { margin-top: 10px; }
 .st-parts-zip { display: inline-flex; align-items: center; gap: 6px; margin: 8px 0 2px; }
 .st-parts-zip svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; }
+.st-parts-shift { display: inline-flex; align-items: center; gap: 6px; margin-top: 10px; }
+.st-parts-shift svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .st-parts-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; }
 .st-parts-del { display: inline-flex; align-items: center; gap: 6px; margin: 8px 0 2px; color: var(--muted, #8a8f98); }
 .st-parts-del:hover { color: #e5534b; }
