@@ -2501,3 +2501,8 @@ body.st-noselect, body.st-noselect * { cursor: grabbing !important; -webkit-user
 .app-code { margin: 12px 0 0; font-size: 15px; }
 .app-code b { font-family: ui-monospace, monospace; font-size: 22px; letter-spacing: .08em; color: var(--accent); }
 .linklike { border: 0; background: none; color: var(--muted); text-decoration: underline; cursor: pointer; padding: 0; margin-top: 8px; }
+/* «↺ Вернуть по умолчанию» под ползунками Студии */
+.st-reset { margin-top: 10px; padding: 6px 12px; border: 1px solid var(--line, rgba(255,255,255,.14)); border-radius: 999px; background: transparent;
+  color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; }
+.st-reset:not(:disabled):hover { color: var(--accent); border-color: var(--accent); }
+.st-reset:disabled { opacity: .45; cursor: default; }

@@ -248,7 +248,23 @@ function fineSync() {
     });
   });
   $('fineCount').textContent = changed ? `изменено: ${changed}` : '';
+  // «↺ Вернуть по умолчанию» -- доступна, когда ползунки сдвинуты (14.12)
+  document.querySelectorAll('[data-finereset]').forEach((b) => { b.disabled = !fineMoved($(b.dataset.finereset)).length; });
 }
+function fineMoved(box) {
+  return [...box.querySelectorAll('input[type=range], select')]
+    .filter((el) => el.id in FINE_DEFAULT && Number(el.value) !== Number(FINE_DEFAULT[el.id]) && el.value !== FINE_DEFAULT[el.id]);
+}
+document.addEventListener('click', (e) => {
+  const reset = e.target.closest('[data-finereset]');
+  if (!reset) return;
+  fineMoved($(reset.dataset.finereset)).forEach((el) => {
+    el.value = FINE_DEFAULT[el.id];
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  if (window.haptic) window.haptic('tick');
+});
 $('fineBtn').addEventListener('click', () => {
   const open = window.smoothToggle($('fineBody'));
   $('fineBtn').setAttribute('aria-expanded', String(open));

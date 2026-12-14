@@ -2268,6 +2268,7 @@ window.NASLUX_EN = {
 "₽. Пополните баланс на странице тарифов.": "₽. Top up your balance on the pricing page.",
 "₽: разбор трека —": "₽: track analysis —",
 "↺ Вернуть как было": "↺ Restore the original",
+"↺ Вернуть по умолчанию": "↺ Reset to defaults",
 "↺ Вернуть убранные (": "↺ Bring back removed (",
 "↻ Повторить с этими настройками": "↻ Repeat with these settings",
 "⎘ Вставить сюда": "⎘ Paste here",
