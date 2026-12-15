@@ -1918,6 +1918,7 @@ window.NASLUX_EN = {
 "Шумодав DeepFilterNet убирает гул комнаты и вентилятор. «Подтянуть ноты» ставит голос в тональность песни и оставляет вибрато, «Автотюн» — эффект как в поп-музыке. Исходник хранится: «Вернуть как было».": "The DeepFilterNet denoiser removes room hum and fan noise. «Tune the notes» puts the vocal in the song's key and keeps the vibrato, «Autotune» gives the pop effect. The original is kept: «Restore the original».",
 "Эквалайзер": "Equalizer",
 "Эквалайзер, компрессор, реверберация, дилей, хорус, сатурация, срезы низов и верхов, панорама. У каждого свои ручки, порядок, вкл/выкл; звучит сразу и в «Скачать микс».": "EQ, compressor, reverb, delay, chorus, saturation, high- and low-pass, pan. Each has its own knobs, order and on/off; you hear it right away and in “Download mix”.",
+"Эта версия не разделена, но у трека есть разделённые: ": "This version isn't split, but the song has split versions: ",
 "Эта услуга ещё не подключена: нет ключа RunPod на сервере": "This service isn't connected yet: no RunPod key on the server",
 "Эталон:": "Reference:",
 "Эталона ещё нет": "There's no reference yet",

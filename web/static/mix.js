@@ -104,6 +104,7 @@ let zoom = 1;
 let viewStart = 0;
 const viewLen = () => (duration || 1) / zoom;
 const toX = (sec, w) => ((sec - viewStart) / viewLen()) * w;
+let versionNote = '';      // у трека разделена другая версия -- ссылка на неё
 let partUrls = new Set();  // партии и версия самого трека: у них аккорды -- общие, трека
 let linked = [];           // дорожки из других разделений Студии ({name, url}) -- помнятся в браузере
 let hidden = new Set();   // убранные дорожки (по названию) -- помнятся в браузере
@@ -519,10 +520,12 @@ async function init() {
   $('title').dataset.noi18n = '';      // название трека -- как есть, без перевода
   document.title = `${job.name} — мультитрек NASLUX`;
 
-  const stems = job.mode === 'stems' ? job : info.jobs
-    .filter((j) => j.from === job.id && j.mode === 'stems' && j.status === 'done' && j.files.length
-      && (!j.sourceFile || j.sourceFile === file))
-    .sort((a, b) => b.at - a.at)[0];
+  // Все партии главнее «минуса и голоса» (15.12: сделали 12 дорожек, потом
+  // «Минус и голос» -- мультитрек показывал только два файла последнего)
+  const splits = info.jobs.filter((j) => j.from === job.id && j.mode === 'stems' && j.status === 'done' && j.files.length);
+  const stems = job.mode === 'stems' ? job : splits
+    .filter((j) => !j.sourceFile || j.sourceFile === file)
+    .sort((a, b) => (a.parts === 'minus') - (b.parts === 'minus') || b.at - a.at)[0];
   const splitting = info.jobs.find((j) => j.from === job.id && j.mode === 'stems'
     && ['queued', 'running'].includes(j.status) && (!j.sourceFile || j.sourceFile === file));
   const version = job.files.find((f) => f.name === file) || job.files[0];
@@ -566,6 +569,19 @@ async function init() {
       : plural(list.length, 'дорожка', 'дорожки', 'дорожек')}${job.mode === 'stems' ? '' : ` · ${version.label}`}`
     : 'Одна дорожка — разделите трек, чтобы глушить отдельные инструменты';
   hasStems = Boolean(stems);
+  // Разделена другая версия трека (15.12: «9 дорожек не могу добавить в
+  // мультитрек» -- открыт «Вариант 2», а делили «CINTEZ»): не делить заново,
+  // а показать, где они
+  const elsewhere = stems ? [] : splits.filter((j) => j.sourceFile && j.sourceFile !== file);
+  if (elsewhere.length) {
+    const seen = new Set();
+    versionNote = (`Эта версия не разделена, но у трека есть разделённые: ${elsewhere.filter((j) => !seen.has(j.sourceFile) && seen.add(j.sourceFile))
+      .map((j) => {
+        const v = job.files.find((f) => f.name === j.sourceFile);
+        return `<a href="/studio/mix/${job.id}?file=${encodeURIComponent(j.sourceFile)}">«${esc(v ? v.label : j.sourceFile)}» — открыть с дорожками</a>`;
+      }).join(' · ')}. Или добавьте их сюда: «Дорожки из Студии…».`);
+    note(versionNote);
+  }
   version12 = Boolean(version && version.hit) && job.mode !== 'stems';
   showSplit(splitting);
   // Суфлёр: текст версии в такт (если его сделали в Студии)
@@ -690,7 +706,7 @@ async function loadTracks(list) {
       + 'дальше он будет работать и без сети.');
     return;
   }
-  note(missing ? `Без интернета загрузились не все дорожки: нет ${missing}. Откройте трек при интернете, чтобы сохранить все.` : '');
+  note(missing ? `Без интернета загрузились не все дорожки: нет ${missing}. Откройте трек при интернете, чтобы сохранить все.` : versionNote);
   keepOffline();
   updateDuration();
   zoom = duration > 45 ? duration / 30 : 1;
