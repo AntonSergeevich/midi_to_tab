@@ -1137,6 +1137,9 @@ function partsPanel(j, kids) {
             title="WAV 44,1 кГц / 24 бит — для DAW и дистрибуции">WAV</a></span>${remove(c)}</div>`
         + (tab === 'minus' ? `<button type="button" class="st-linkbtn st-parts-shift" data-act="shift" data-job="${c.id}"
             data-file="*">${ICON.tempo} Темп и тональность — минус и голос вместе (MP3 или WAV)</button>` : '')
+        + (tab === 'stems' && (c.emptyStems || []).length ? `<p class="muted st-parts-of">Нейросеть присылает 12 дорожек; `
+          + `пустые — этих инструментов в песне нет — не показываем: ${esc(c.emptyStems.join(', '))}.`
+          + '</p>' : '')
         + (tab === 'stems' ? midiList(c) : '')
     : `<div class="st-version"><div class="st-row-main">${statusLine(c)}</div>${c.status === 'error' ? remove(c) : ''}</div>`}</div>`).join('');
   const which = several ? `<p class="muted st-parts-of">Версия «${esc(file.label || file.name)}» — нажмите другую версию выше, чтобы увидеть её дорожки</p>` : '';

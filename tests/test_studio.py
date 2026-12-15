@@ -4494,3 +4494,13 @@ def test_own_voice_for_customers_consent_pay_on_ready_studio_and_full_delete(stu
     assert os.listdir(folder) == ["state.json"] and own.voice_id(user.id) == ""
     again = client.post("/api/studio", data={"mode": "create", "voice": "own", "prompt": "рэп2", "lyrics": "x"})
     assert again.status_code == 409
+
+
+def test_missing_stems_lists_silent_ones():
+    """15.12: «в Naslux 9 дорожек, в GenAPI 12» -- пустые (тишина) видно по названию."""
+    from web import studio
+    names = ["vocal", "backing_vocals", "drums", "bass", "guitar", "keyboard", "percussion", "synth", "fx"]
+    result = {"pro": True, "files": [{"name": f"{n}.mp3"} for n in names]}
+    assert studio.missing_stems({"mode": "stems"}, result) == ["Струнные", "Духовые", "Деревянные духовые"]
+    assert studio.missing_stems({"mode": "stems", "parts": "minus"}, result) == []
+    assert studio.missing_stems({"mode": "stems"}, {"files": result["files"]}) == []      # не нейросеть

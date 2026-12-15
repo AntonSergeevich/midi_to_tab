@@ -2114,6 +2114,8 @@ def _studio_job_payload(job) -> dict:
         "files": files,
         "from": settings.get("from"),
         "parts": settings.get("parts", ""),          # minus -- «минус и голос», иначе -- все партии
+        # 12 дорожек нейросети: каких нет -- там была тишина (инструмента в песне нет)
+        "emptyStems": studio.missing_stems(settings, result),
         "keepVocals": bool(settings.get("keepVocals")),
         "style": (settings.get("input") or {}).get("prompt", ""),
         "voice": settings.get("voice", ""),

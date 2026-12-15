@@ -934,6 +934,7 @@ window.NASLUX_EN = {
 "Нейросеть переделывает трек": "The AI is remaking the track",
 "Нейросеть пишет музыку.": "AI writes the music.",
 "Нейросеть поёт новые песни вашим голосом; дорожки — у своей версии и удаляются; цена в окне подтверждения — та же, что на кнопке.": "The AI sings new songs in your voice; tracks sit under their own version and can be deleted; the confirmation shows the same price as the button.",
+"Нейросеть присылает 12 дорожек; ": "The AI sends 12 tracks; ",
 "Нейросеть продолжит с конца версии — в том же звуке и голосе. Нужен текст продолжения.": "The AI will continue from the end of the version — in the same sound and voice. Lyrics for the continuation are needed.",
 "Нейросеть работает": "The AI is working",
 "Нейросеть споёт": "AI sings it",

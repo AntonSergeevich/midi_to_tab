@@ -371,6 +371,18 @@ HIT_STEMS = {"vocalUrl": "vocal", "backingVocalsUrl": "backing_vocals", "drumsUr
              "stringsUrl": "strings", "synthUrl": "synth", "fxUrl": "fx", "brassUrl": "brass",
              "woodwindsUrl": "woodwinds", "instrumentalUrl": "instrumental"}
 
+
+def missing_stems(settings: dict, result: dict) -> list[str]:
+    """Каких из 12 дорожек нейросети нет в разделении: она прислала их
+    пустыми (инструмента в песне нет), сайт их не показывает (15.12: «в
+    Naslux 9 дорожек, а в GenAPI 12»)."""
+    if settings.get("mode") != "stems" or settings.get("parts") == "minus" or not result.get("pro"):
+        return []
+    have = {os.path.splitext(f.get("name", ""))[0] for f in result.get("files") or []}
+    return [STEM_LABELS.get(stem, stem) for stem in HIT_STEMS.values()
+            if stem != "instrumental" and stem not in have]
+
+
 STATES = {
     "IN_QUEUE": "Ждём свободную видеокарту",
     "IN_PROGRESS": "Нейросеть работает",
