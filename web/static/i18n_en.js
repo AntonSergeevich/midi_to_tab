@@ -1564,6 +1564,7 @@ window.NASLUX_EN = {
 "Смелый режим": "Bold mode",
 "Сменить тональность и темп": "Change key and tempo",
 "Смонтировали трек и нажали «Разделить на дорожки» — разделится именно склейка: она сохранится отдельным треком «(склейка)», исходный трек останется как был.": "Edited a track and pressed “Split into tracks”? It's your edit that gets split: it is saved as a separate “(edit)” track, and the original stays as it was.",
+"Смотрим ваши дорожки…": "Looking up your tracks…",
 "Сначала": "First",
 "Сначала вставьте текст песни — разметим его сами ✨": "Paste the song lyrics first — we'll structure them ourselves ✨",
 "Сначала заведите учётную запись на странице «Вход» — иначе права привяжутся к этому браузеру и пропадут вместе с куками.": "First create an account on the “Sign in” page — otherwise the rights will be tied to this browser and lost with the cookies.",

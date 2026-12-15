@@ -495,7 +495,14 @@ function undo() {
 
 async function init() {
   $('play').innerHTML = ICON.play;
-  info = await (await fetch('/api/studio')).json();
+  const answer = await fetch('/api/studio');
+  info = await answer.json();
+  // Сервер не успел ответить, и пришли данные из памяти устройства (они
+  // для репетиций без интернета) -- в них может не быть новых дорожек:
+  // открываем страницу с ними, а свежие берём в фоне и, если что-то
+  // поменялось, перерисовываем (15.12: «на другом компьютере мультитрек
+  // говорил, что дорожек нет»)
+  if (answer.headers.get('X-Naslux-Saved')) freshInfo(true);
   if (info.mixOpen === false) {
     $('title').textContent = 'Мультитрек';
     note('Мультитрек — в тарифе «Студия»: все партии вместе, метроном по долям, '
@@ -2993,8 +3000,27 @@ function studioSets() {
   }), singles.filter((x) => !x.lane));
 }
 
+// Свежий список работ -- мимо памяти устройства. reload: если появились
+// новые разделения этого трека -- открыть страницу заново (с ними)
+async function freshInfo(reload = false) {
+  try {
+    const answer = await fetch('/api/studio', { headers: { 'X-Naslux-Fresh': '1' }, cache: 'no-store' });
+    if (!answer.ok) return false;
+    const fresh = await answer.json();
+    const ids = (x) => (x.jobs || []).filter((j) => j.status === 'done').map((j) => j.id).sort().join();
+    const changed = ids(fresh) !== ids(info);
+    info = fresh;
+    if (reload && changed && !playing && !rec && !undoStack.length) location.reload();
+    return changed;
+  } catch (error) { return false; }
+}
+
 let studioPicked = new Map();
-function openStudioSheet() {
+async function openStudioSheet() {
+  $('studioSets').innerHTML = '<p class="muted">Смотрим ваши дорожки…</p>';
+  $('studioOk').disabled = true;
+  $('studioSheet').hidden = false;
+  await freshInfo();                   // список -- свежий, не из памяти устройства
   const present = new Set(tracks.flatMap((t) => t.clips.map((c) => c.src.url)));
   const sets = studioSets();
   studioPicked = new Map();

@@ -61,6 +61,14 @@ async function fromNetworkFirst(request, cacheName, key = request) {
   if (quick) return quick;
   const saved = await cache.match(key, { ignoreSearch: cacheName === PAGES })
     || (template && await cache.match(template));
+  if (saved && cacheName === DATA) {
+    // 15.12: на другом компьютере мультитрек не видел свежих дорожек --
+    // сервер ответил дольше 4 с, и ушли старые данные из памяти. Теперь
+    // страница знает, что данные из памяти, и сама дозапросит свежие
+    const headers = new Headers(saved.headers);
+    headers.set('X-Naslux-Saved', '1');
+    return new Response(await saved.blob(), { status: saved.status, headers });
+  }
   if (saved) return saved;
   const late = await network;            // памяти нет -- ждём сеть до конца
   if (late) return late;
@@ -133,6 +141,8 @@ self.addEventListener('fetch', (event) => {
     event.respondWith((async () => (await caches.match(request.url, { cacheName: AUDIO })) || fetch(request))());
     return;
   }
+  // страница просит именно свежее (данные из памяти уже показала) -- только сеть
+  if (url.pathname.startsWith('/api/') && request.headers.has('X-Naslux-Fresh')) return;
   if (url.pathname.startsWith('/api/')) {
     event.respondWith((async () => (await fromNetworkFirst(request, DATA))
       || new Response(JSON.stringify({ detail: 'Нет интернета' }),
