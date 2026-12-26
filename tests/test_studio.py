@@ -3089,6 +3089,13 @@ def test_gateway_key_arrives_from_github_secret(tmp_path, monkeypatch):
         assert "a" * 40 not in answer.text                                  # сам ключ не отдаём
         assert app_module.llm.clean_key() == "sk-" + "a" * 40
         assert client.get("/api/health", headers=auth).json()["ии_шлюз_ключ"].startswith("43 симв.")
+        # ежедневный отчёт (26.12): упавшие из-за пустого счёта нейросети видны
+        store = app_module.storage
+        owner = store.ensure_user(None)
+        broke = store.create_job(owner.id, "a.mp3", {"kind": "studio", "mode": "create"})
+        store.update_job(broke.id, status="error", error="генерация временно недоступна — пополняем счёт нейросети, попробуйте позже")
+        day = client.get("/api/health", headers=auth).json()["студия_за_сутки"]
+        assert day["нет_денег_нейросети"] == 1 and day["ошибок"] >= 1 and day["последний_раз_нет_денег"]
 
 
 def test_cover_on_gpu_path_and_by_button(studio_app, monkeypatch):

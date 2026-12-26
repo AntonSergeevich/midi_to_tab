@@ -556,6 +556,7 @@ def api_health(request: Request):
         "версия": deployed_commit(),
         "зависания": _hangs(),
         "диск": _disk(),
+        "студия_за_сутки": storage.studio_day(time.time() - 86400),
         "gpu_за_30_дней": _gpu_usage(),
     }
 

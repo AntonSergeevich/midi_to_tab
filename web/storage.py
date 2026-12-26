@@ -1471,6 +1471,22 @@ class Storage:
                 " AND status = 'done' AND created_at >= ?", (since,)).fetchone()
         return {"песен_за_30_дней": row["n"], "рублей_за_30_дней": row["rub"]}
 
+    def studio_day(self, since: float) -> dict:
+        """Студия за период -- для ежедневного отчёта владельцу (26.12):
+        сколько задач, сколько упало и сколько из них из-за пустого счёта
+        нейросети (тогда пользователь видит «пополняем счёт»). Только числа."""
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT COUNT(*) AS jobs,"
+                " SUM(status = 'error') AS errors,"
+                " SUM(status = 'error' AND error LIKE '%пополняем сч%') AS no_money,"
+                " MAX(CASE WHEN status = 'error' AND error LIKE '%пополняем сч%' THEN created_at END) AS last_no_money"
+                " FROM jobs WHERE json_extract(settings, '$.kind') = 'studio' AND created_at >= ?",
+                (since,)).fetchone()
+        return {"задач": row["jobs"] or 0, "ошибок": row["errors"] or 0,
+                "нет_денег_нейросети": row["no_money"] or 0,
+                "последний_раз_нет_денег": row["last_no_money"]}
+
     def suno_failures(self, limit: int = 5) -> list[dict]:
         """Последние отказы Suno (GenAPI): задача упала с ошибкой или ушла на
         свой движок, потому что Suno её не принял. Для проверки здоровья:
