@@ -176,8 +176,10 @@ function render() {
       <input type="number" data-act="delta" step="1" placeholder="+30" style="width:76px"
         title="Сколько прибавить к тому, что есть. С минусом — списать">
       <button data-act="addcredits" title="Прибавить к остатку (с минусом — списать)">Начислить</button>
-      <button data-act="grant" data-tier="month" title="Подписка «Музыкант» на 30 дней, без кредитов">+30 дн «Музыкант»</button>
-      <button data-act="grant" data-tier="studio_month" title="«Студия» на 30 дней: мультитрек и всё остальное, без кредитов">+30 дн «Студия»</button>
+      <input type="number" data-act="days" min="1" max="366" step="1" placeholder="30" style="width:60px"
+        title="Сколько дней подписки подарить (пусто — 30). Прибавляется к остатку">
+      <button data-act="grant" data-tier="month" title="Подписка «Музыкант» на столько дней, без кредитов">+дн «Музыкант»</button>
+      <button data-act="grant" data-tier="studio_month" title="«Студия» на столько дней: мультитрек и всё остальное, без кредитов">+дн «Студия»</button>
       <span class="muted" data-role="status"></span>
     </div>`).join('') + `
     <div class="part" style="border:none;background:none">
@@ -238,8 +240,14 @@ function render() {
     row.querySelector('[data-act="addcredits"]').onclick = add;
     delta.onkeydown = (e) => { if (e.key === 'Enter') add(); };
     row.querySelectorAll('[data-act="grant"]').forEach((button) => {
+      // Сколько дней -- из поля рядом (26.12: «подарить 1 день, а в админке
+      // только +30»); пусто -- 30, как раньше
       button.onclick = async () => {
-        await send({ grant_days: 30, grant_tier: button.dataset.tier });
+        const days = Math.round(Number(row.querySelector('[data-act="days"]').value) || 30);
+        if (days < 1 || days > 366) { status.innerHTML = '<span class="bad">дней — от 1 до 366</span>'; return; }
+        const who = row.querySelector('.name').textContent.trim();
+        if (!confirm(`Подарить ${days} дн. ${TIERS[button.dataset.tier]}: ${who}?`)) return;
+        await send({ grant_days: days, grant_tier: button.dataset.tier });
         await loadUsers();
       };
     });

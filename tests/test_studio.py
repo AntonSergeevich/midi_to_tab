@@ -726,6 +726,11 @@ def test_admin_sets_credits_and_grants_studio(studio_app):
                        data={"grant_days": 30, "grant_tier": "pro"}).status_code == 400
     row = next(u for u in client.get("/api/admin/users").json()["users"] if u["id"] == friend.id)
     assert row["studioCredits"] == 0 and row["tier"] == "studio_month"
+    # подарочный день (26.12): прибавляется к остатку, тариф тот же
+    before = store.user(friend.id).paid_until
+    assert client.post(f"/api/admin/user/{friend.id}", data={"grant_days": 1, "grant_tier": "studio_month"}).status_code == 200
+    assert abs(store.user(friend.id).paid_until - before - 86400) < 5
+    assert client.post(f"/api/admin/user/{friend.id}", data={"grant_days": 400}).status_code == 400
 
     # «Начислить» (07.12): прибавка к остатку в базе, а не итоговое число --
     # клиент мог потратить кредиты, пока админка была открыта

@@ -866,6 +866,8 @@ def api_admin_set(
             raise HTTPException(400, "Начислить можно от −100000 до 100000 кредитов")
         storage.change_studio_credits(user_id, add_credits)
     if grant_days:
+        if not 1 <= grant_days <= 366:
+            raise HTTPException(400, "Дней — от 1 до 366")
         if grant_tier not in ("month", "studio_month"):
             raise HTTPException(400, "Неизвестный тариф")
         billing.grant_subscription(storage, user_id, days=grant_days, tier=grant_tier)
